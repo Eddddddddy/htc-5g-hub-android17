@@ -6,3 +6,5 @@ ro.surface_flinger.primary_display_orientation=ORIENTATION_90
 [product]
 persist.sys.usb.config=mtp,adb
 persist.vendor.usb.config=mtp,adb
+persist.vendor.wigig.enable=0
+persist.vendor.wigig.npt.enable=0

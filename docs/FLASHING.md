@@ -2,6 +2,12 @@
 
 **Writing an incompatible boot image can leave the Hub unable to start. Data loss is possible.** These are operator instructions for a later, deliberate write. No build, test or audit step runs them. The helper has no automatic recovery if a write fails.
 
+## v2.0 review before a write
+
+Record whether Battery Guard was included, the local signing identity and the old charge and WiGig settings. Check the original system app directory before enabling injection. A restore removes the new RAM mounts on reboot. The charge settings, maintenance timestamp, permission state and persistent WiGig properties can outlast the image. An independently installed Volume Tile also remains installed.
+
+**中文提示**　以下命令仅用于今后经确认的人工操作。先核对机型、A 槽、备份与摘要。回退仅恢复内核和 ramdisk，不能撤销充电设置、维护时间、应用授权和 WiGig 持久属性。测试期间无需连接设备。
+
 ## Before connecting
 
 - Confirm that the device is an **HTC 5G Hub, product `htc_rtx`**, already configured to accept your own compatible slot-A boot image. This guide assumes the matching GSI, vendor stack and partition layout are already in place. Stop if a prerequisite is unknown.
@@ -73,6 +79,13 @@ adb shell getprop init.svc.audioserver
 adb shell getprop rtx.mixer.fix
 adb shell getprop rtx.bt.fix
 adb shell getprop rtx.dsu.fix
+adb shell getprop rtx.zram.state
+adb shell getprop rtx.charge.state
+adb shell getprop init.svc.wigighalsvc
+adb shell getprop init.svc.wigignpt
+adb shell getprop rtx.batteryguard.grant
 ```
+
+On v2.0, allow time for zRAM to settle. A successful state includes `algo=lz4` and `swappiness=120`. Check the charge mode against actual capacity and input power. Both WiGig services should be stopped. Only an injected build should report `granted` or `already-granted` and show the Battery settings entry. Check that the original apps remain visible.
 
 For the reference setup expect boot completion 1, revision 2, image-running true, both audio processes running, successful mixer relabel and bind, and Bluetooth status `bound`. With the default DSU policy the expected state is `disabled rc=0` or `already-disabled`. An older restore image may lack these properties entirely. Avoid publishing device identifiers, dumps or raw logs.

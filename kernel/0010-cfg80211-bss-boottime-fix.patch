@@ -1,0 +1,35 @@
+--- a/net/wireless/scan.c
++++ b/net/wireless/scan.c
+@@ -13,6 +13,7 @@
+ #include <linux/wireless.h>
+ #include <linux/nl80211.h>
+ #include <linux/etherdevice.h>
++#include <linux/timekeeping.h>
+ #include <net/arp.h>
+ #include <net/cfg80211.h>
+ #include <net/cfg80211-wext.h>
+@@ -1162,7 +1163,13 @@
+ 	tmp.pub.signal = data->signal;
+ 	tmp.pub.beacon_interval = beacon_interval;
+ 	tmp.pub.capability = capability;
+-	tmp.ts_boottime = data->boottime_ns;
++	/*
++	 * Some vendor drivers derive boottime_ns from a clock that stops
++	 * during suspend. Android filters scan results against the real
++	 * CLOCK_BOOTTIME, so always timestamp results when cfg80211 receives
++	 * them instead of forwarding a possibly stale driver timestamp.
++	 */
++	tmp.ts_boottime = ktime_get_boot_ns();
+ 
+ 	/*
+ 	 * If we do not know here whether the IEs are from a Beacon or Probe
+@@ -1274,7 +1281,8 @@
+ 	tmp.pub.signal = data->signal;
+ 	tmp.pub.beacon_interval = le16_to_cpu(mgmt->u.probe_resp.beacon_int);
+ 	tmp.pub.capability = le16_to_cpu(mgmt->u.probe_resp.capab_info);
+-	tmp.ts_boottime = data->boottime_ns;
++	/* Keep LAST_SEEN_BOOTTIME on the real suspend-aware clock. */
++	tmp.ts_boottime = ktime_get_boot_ns();
+ 	tmp.parent_tsf = data->parent_tsf;
+ 	tmp.pub.chains = data->chains;
+ 	memcpy(tmp.pub.chain_signal, data->chain_signal, IEEE80211_MAX_CHAINS);

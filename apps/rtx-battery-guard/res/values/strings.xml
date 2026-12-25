@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<resources>
+    <string name="entry_title">Battery Charge Protection</string>
+    <string name="entry_summary">Charge limit and automatic full-charge maintenance</string>
+    <string name="back">Back</string>
+    <string name="battery">Battery level</string>
+    <string name="percent">%1$d%%</string>
+    <string name="unknown">—</string>
+    <string name="telemetry">%1$s · %2$s · %3$s</string>
+    <string name="volts">%1$.2f V</string>
+    <string name="celsius">%1$.1f °C</string>
+    <string name="charging">Charging</string>
+    <string name="discharging">Discharging</string>
+    <string name="full">Fully charged</string>
+    <string name="paused">Not charging</string>
+    <string name="status_unknown">Status unavailable</string>
+    <string name="bypass">Holding on external power</string>
+    <string name="hold">Charging paused at limit</string>
+    <string name="stopping">Pausing charging…</string>
+    <string name="normal">Charging normally</string>
+    <string name="ready">Protection active</string>
+    <string name="idle">On battery power</string>
+    <string name="unlimited">No charge limit</string>
+    <string name="maintaining">Full-charge maintenance</string>
+    <string name="automatic">Automatic full charge</string>
+    <string name="unavailable">Waiting for charge guard</string>
+    <string name="guard_error">Charge guard error</string>
+    <string name="effective">Active limit %1$d%%</string>
+    <string name="effective_pair">Limit %1$d%% · Resume at %2$d%%</string>
+    <string name="last">Last calibration</string>
+    <string name="next">Next calibration</string>
+    <string name="no_record">No record</string>
+    <string name="due">Due now</string>
+    <string name="in_progress">In progress</string>
+    <string name="remaining_one">In 1 day</string>
+    <string name="remaining">In %1$d days</string>
+    <string name="limit_title">Charge limit</string>
+    <string name="limit_note" formatted="false">70% recommended · 100% removes the limit</string>
+    <string name="interval_title">Automatic full charge</string>
+    <string name="recommended">14 days recommended</string>
+    <string name="off">Off</string>
+    <string name="interval">%1$d days</string>
+    <string name="maint_note" formatted="false">Periodically charge to 100% to calibrate the battery and fuel gauge. The charge limit resumes automatically afterward.</string>
+    <string name="start" formatted="false">Charge to 100% once</string>
+    <string name="cancel">Cancel this full charge</string>
+    <string name="read_only">Read only. The system needs to grant permission to change charge settings.</string>
+    <string name="read_error">Charge settings are unavailable. Check system access.</string>
+    <string name="write_error">Could not save this setting. Check system permissions.</string>
+    <string name="pending">Waiting for the charge guard to apply your settings.</string>
+</resources>

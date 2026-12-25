@@ -25,3 +25,48 @@ service rtx_hide_dsu /system/bin/sh /system/lib64/hwasan/rtx_hide_dsu.sh
 
 on property:sys.boot_completed=1
     start rtx_hide_dsu
+
+# @daily
+service rtx_zram_tune /system/bin/sh /system/lib64/hwasan/rtx_zram_tune.sh
+    user root
+    group root
+    oneshot
+    disabled
+    ioprio idle 7
+
+service rtx_charge_limit /system/bin/sh /system/lib64/hwasan/rtx_charge_limit.sh
+    user root
+    group root system
+    disabled
+    ioprio idle 7
+
+# Vendor boot actions can override the defaults. Leave generic Wi-Fi services alone.
+on property:persist.vendor.wigig.enable=1
+    stop wigighalsvc
+    setprop persist.vendor.wigig.enable 0
+
+on property:persist.vendor.wigig.npt.enable=1
+    stop wigignpt
+    setprop persist.vendor.wigig.npt.enable 0
+
+on property:init.svc.wigighalsvc=running
+    stop wigighalsvc
+
+on property:init.svc.wigignpt=running
+    stop wigignpt
+
+on property:sys.boot_completed=1
+    start rtx_zram_tune
+    start rtx_charge_limit
+    stop wigighalsvc
+    stop wigignpt
+
+# @grant
+service rtx_battery_guard_grant /system/bin/sh /system/lib64/hwasan/rtx_battery_guard_grant.sh
+    user root
+    group root
+    oneshot
+    disabled
+
+on property:sys.boot_completed=1
+    start rtx_battery_guard_grant

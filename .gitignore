@@ -55,3 +55,26 @@ __pycache__/
 .venv/
 .vscode/
 .idea/
+
+# Android packaging, local signing and build intermediates
+*.apk.*
+*.aab
+*.apks
+*.idsig
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.pass
+*.pk8
+*.der
+*.crt
+*.cer
+*.class
+*.dex
+*.jar
+*.aar
+.gradle/
+local.properties
+*.dylib
+*.exe

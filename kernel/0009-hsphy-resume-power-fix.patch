@@ -1,0 +1,33 @@
+--- a/drivers/usb/phy/phy-msm-snps-hs.c
++++ b/drivers/usb/phy/phy-msm-snps-hs.c
+@@ -496,6 +496,7 @@
+ static int msm_hsphy_set_suspend(struct usb_phy *uphy, int suspend)
+ {
+ 	struct msm_hsphy *phy = container_of(uphy, struct msm_hsphy, phy);
++	int ret;
+ 
+ 	if (phy->suspended && suspend) {
+ 		dev_dbg(uphy->dev, "%s: USB PHY is already suspended\n",
+@@ -519,7 +520,22 @@
+ 		}
+ 		phy->suspended = true;
+ 	} else { /* Bus resume and cable connect */
++		/*
++		 * Device-mode detach clears cable_connected before
++		 * dwc3_msm_suspend(), so the suspend branch above may have
++		 * powered the HS PHY down. Restore its supplies before enabling
++		 * clocks; enabling clocks first on an unpowered PHY can leave the
++		 * next gadget attach without CONNECT_DONE (HS chirp never
++		 * completes and the host sees no device).
++		 */
++		mutex_lock(&phy->phy_lock);
++		ret = msm_hsphy_enable_power(phy, true);
++		if (ret) {
++			mutex_unlock(&phy->phy_lock);
++			return ret;
++		}
+ 		msm_hsphy_enable_clocks(phy, true);
++		mutex_unlock(&phy->phy_lock);
+ 		phy->suspended = false;
+ 	}
+ 

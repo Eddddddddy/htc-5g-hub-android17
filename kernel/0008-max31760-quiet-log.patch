@@ -1,0 +1,11 @@
+--- a/drivers/misc/max31760.c
++++ b/drivers/misc/max31760.c
+@@ -703,7 +703,7 @@
+ 	}
+ 	// Check fan pinctrl state
+ 	if (!pdata->pwr_ena) {
+-		dev_info(&client->dev, "[K] fan: max31760 is powered OFF\n");
++		dev_dbg(&client->dev, "[K] fan: max31760 is powered OFF\n");
+ 		return;
+ 	}
+ 

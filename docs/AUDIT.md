@@ -1,29 +1,50 @@
-# Offline release review
+# v2.0 offline review · 离线审计
 
-This snapshot covers the source tree before the first commit. The repository was initialized on `main` with no staged files, commits or remotes. No phone was connected or queried. No device utility, firmware writer or restore operation was run.
+The review covered the working tree, including untracked and ignored paths, excluding Git's internal database. All source inputs were read-only. Kernel compilation used an existing Linux toolchain container with networking disabled. No hardware, device utilities or flash operations were used. No release was published.
 
 ## Results
 
-| Check | Result |
+| Check | Observed result |
 |---|---|
-| Inventory | 39 worktree files totaling 500,537 bytes (488.8 KiB), including this report |
-| Text and filenames | All pass `file` and UTF-8 decoding. No binary files, forbidden artifacts, links, bytecode caches or ignored worktree files |
-| Privacy and scope | Case-insensitive recursive grep returned zero matches for all five requested strings. Additional checks covered personal path prefixes, earlier network labels, nearby device names, serials, address patterns, boot identifiers and excluded scope |
-| Syntax | All 5 Python files passed `python3 -m py_compile` with caches outside the repository. All 7 shell files and the extensionless ramdisk init passed `sh -n` |
-| Local links and sources | Local Markdown file targets resolve. Kernel patch filenames use relative paths or the standard new-file marker. Original upstream attribution remains intact |
-| Host tests | 8 passed, covering input rejection, init ordering, properties, manifest conflicts, microphone scope, gzip/newc, LZ4 and the v1 header |
-| Kernel | Seven patches applied without fuzz. DTC 1.7.2, configuration, ARM64 kernel and module builds passed in an isolated Ubuntu 18.04 ARM64 toolchain container. Both pinned configuration and symbol-version digests matched |
-| Audio bridge | Regenerated HIDL 5.0 headers with host hidl-gen, reused generated 4.0 and curated platform headers and linked a temporary ARM64 executable with NDK r30. Reference SHA-256 matched |
-| Private inputs | Read-only ext4 GSI, nested Bluetooth CAPEX and original mixer input exercised. Checked property edits, framework declarations, init hooks and optional repair. Both binary and mixer transformations matched the recorded digests in memory |
-| Flash helper | Static checks only, including syntax of the embedded Python verifier and the single allowed write target |
+| Inventory | All 81 files passed `file` and UTF-8 decoding. No binaries, signing material, images, archives, links, bytecode caches or ignored artifacts |
+| Privacy and scope | No personal host paths, device identifiers, network names, IP or MAC addresses, private keys or excluded boot-chain modifications identified. The scan included the supplied literals and 15 distinct network names from private reference results |
+| Source integrity | Three new patches match their supplied files byte for byte. App Java sources, manifests, resources, licenses and original Battery Guard tests match their sources. Local Markdown targets resolve and all 23 XML files parse |
+| Syntax | Five Python files passed compilation. Thirteen shell scripts and ramdisk init passed `sh -n`. All three Bash scripts also passed `bash -n` |
+| Host tests | 22 passed. Coverage includes patch order, init actions, WiGig scope, optional APK checks, app rebinding, grant idempotence, zRAM headroom, charge thresholds, cached settings, epoch overflow, maintenance and the existing boot, audio and Bluetooth tests |
+| Kernel | Patches 0001–0010 applied with zero fuzz. DTC 1.7.2, olddefconfig, ARM64 kernel and modules built. The resulting `4.14.84-perf` symbol-version file matched the baseline, v9 and v11 byte for byte |
+| Volume Tile 1.2.0 | 81 production Java lines, 10 icon tests passed, 12,802-byte signed APK |
+| Battery Guard 1.0.0 | 75 Java assertions passed. Checked Settings metadata, permission, 47 translated strings, compiled XML and DEX. Signed APK measured 33,539 bytes |
+| App packaging | Both apps passed ZIP alignment and v3 signature verification under JDK 21 and SDK Build Tools 37.0.0 using disposable external keys. The builder rejected Volume Tile in the Battery Guard slot |
+| Private inputs | Checked both optional paths against a read-only ext4 GSI, nested Bluetooth CAPEX, original mixer XML and a matching reference bridge. Five existing system app directories were visible in the GSI |
+| Boot round trip | Built each variant twice with the rebuilt kernel. Outputs matched byte for byte within each variant. Checked the v1 header and ID, both template DTBs, newc ownership, file modes, init and service payloads. With the APK there were 37 archive entries and 22,937,600 image bytes. Without it there were 35 entries and 22,913,024 bytes |
 
-## Reproduction boundaries
+## Reproduce the checks
 
-The kernel script was exercised using an existing toolchain image. The Dockerfile's package installation and the full fresh platform-header workflow were not independently rebuilt. Legacy device-tree warnings and a deprecated C++ iterator warning remain. No binaries were placed in Git. Boot layout and compression used synthetic test data. No deployable image was produced or hardware-tested. Prior hardware results in the README refer to the original port.
+From the project root, use Python 3.10+, a POSIX shell, cpio and LZ4. For the private scan, set `PRIVATE_PATTERNS` to a file outside the checkout with one literal per line. Do not place personal search terms in this repository.
 
-The public build omits the obsolete prefetch daemon, verifies Bluetooth digests at runtime, and makes empty-directory repair opt-in. It derives all framework files from local inputs. These changes preclude assuming byte identity for the entire historical boot image.
+```sh
+set -eu
+cache=$(mktemp -d)
+trap 'rm -rf "$cache"' EXIT
+export PYTHONPYCACHEPREFIX="$cache"
+python3 -m py_compile scripts/*.py overlay/scripts/*.py
+for f in overlay/init overlay/scripts/*.sh kernel/*.sh audio-bridge/*.sh scripts/*.sh apps/*/*.sh; do
+  sh -n "$f"
+done
+for f in apps/*/*.sh; do bash -n "$f"; done
+python3 -B scripts/test_offline.py -v
+find . -path ./.git -prune -o -type f -exec file {} +
+git diff --check
+if [ -n "${PRIVATE_PATTERNS:-}" ]; then
+  status=0
+  grep -riFl --exclude-dir=.git -f "$PRIVATE_PATTERNS" . || status=$?
+  test "$status" = 1
+fi
+```
 
-| Matched reference | SHA-256 |
+Use [the build guide](BUILD.md) for the full kernel, app and private image checks. Each build requires local tools and matching inputs. A fresh SDK or container installation is a separate preparation step. Legacy device-tree warnings and optional pkg-config probes appeared during the successful kernel build. The existing audio bridge was verified by digest. Its toolchain was not rebuilt in this review.
+
+| Reference | SHA-256 |
 |---|---|
 | Kernel configuration | `2cf257b70973590408bdac02361639c55e59f0ad9fdea2d62fc83af04c4f0902` |
 | Module symbol versions | `29139fe80f8d3afb1fb674147c9f8cc5068cb81d61dc5ba21fd4ae7e265784be` |
@@ -31,48 +52,10 @@ The public build omits the obsolete prefetch daemon, verifies Bluetooth digests 
 | Bluetooth JNI after patch | `421b56b1667117bc3fae3547c03c79d7aad5a0f249b1fca62e82e95d823c0bf4` |
 | Mixer at +8 dB | `eae9a0a5e271b18cb37415a84d6c8e3b8ea257371d8cced9eccdf6ea7bc585b4` |
 
-## Worktree inventory
+## Evidence limits · 验证边界
 
-Byte counts use file lengths. Git's two local metadata files were also checked separately and excluded from the source total. All results below are text. Descriptions are abbreviated from `file`.
+Shell tests use temporary files and simulated Android commands. They cannot prove live mounts, SELinux behavior, charge current or suspend timing. The v11 reference checked 32 vendor modules and cold boot. This review compared exported symbol versions. The public ramdisk has additional checks and optional features, so its bytes differ from historical builds. Different signing keys or toolchains can change output sizes and hashes.
 
-| Path | Bytes | Type |
-|---|---:|---|
-| `.gitignore` | 585 | ASCII |
-| `LICENSE` | 11,357 | ASCII |
-| `NOTICE` | 2,363 | ASCII |
-| `README.md` | 4,321 | UTF-8 |
-| `README.zh-CN.md` | 4,182 | UTF-8 |
-| `audio-bridge/build_bridge.sh` | 3,956 | Shell |
-| `audio-bridge/src/bridge_convert.h` | 15,212 | C/C++ |
-| `audio-bridge/src/rtx_audio_bridge.cpp` | 54,787 | C/C++ |
-| `audio-bridge/src/rtx_log.h` | 552 | C/C++ |
-| `audio-bridge/vintf/audio_bridge_manifest_fragment.xml` | 454 | XML |
-| `docs/ARCHITECTURE.md` | 6,808 | UTF-8 |
-| `docs/AUDIT.md` | 5,551 | ASCII |
-| `docs/BUILD.md` | 11,183 | UTF-8 |
-| `docs/FLASHING.md` | 5,132 | ASCII |
-| `docs/KNOWN_ISSUES.md` | 4,252 | UTF-8 |
-| `kernel/0001-htc-step84.patch` | 59,686 | Unified diff |
-| `kernel/0002-build-fix.patch` | 906 | Unified diff |
-| `kernel/0003-erofs-backport.patch` | 213,179 | Unified diff |
-| `kernel/0004-linux-5.15-lz4.patch` | 28,986 | Unified diff |
-| `kernel/0005-erofs-big-pcluster.patch` | 427 | Unified diff |
-| `kernel/0006-dm-verity-exact-prefetch-v2.patch` | 1,415 | Unified diff |
-| `kernel/0007-rtx-defconfig.patch` | 9,703 | Unified diff |
-| `kernel/Dockerfile` | 654 | ASCII |
-| `kernel/LICENSE-GPLv2` | 18,092 | ASCII |
-| `kernel/build_kernel.sh` | 2,850 | Shell |
-| `overlay/audioserver.rc` | 548 | ASCII |
-| `overlay/init` | 2,469 | Shell |
-| `overlay/init.rtx.rc.fragment` | 900 | ASCII |
-| `overlay/props/rtx_overlay.prop` | 212 | ASCII |
-| `overlay/scripts/patch_bt_scs.py` | 1,596 | Python |
-| `overlay/scripts/patch_mixer_xb.py` | 2,016 | Python |
-| `overlay/scripts/rtx_bt_fix.sh` | 773 | Shell |
-| `overlay/scripts/rtx_fix_data.sh` | 736 | Shell |
-| `overlay/scripts/rtx_hide_dsu.sh` | 1,569 | Shell |
-| `overlay/scripts/rtx_mixer_fix.sh` | 1,206 | Shell |
-| `scripts/build_boot_img.py` | 8,186 | Python |
-| `scripts/flash_boot_a.sh` | 2,318 | Shell |
-| `scripts/overlays.py` | 6,655 | Python |
-| `scripts/test_offline.py` | 4,760 | Python |
+工作树共 81 个文本文件，含未跟踪文件，不含 Git 内部数据库。22 项主机测试、音量磁贴 10 项图标测试、电池应用 75 项 Java 断言全部通过。断网重建内核后，符号版本文件与基线、v9、v11 逐字节一致。两种封装均在仓库外重复构建并解包核对，测试密钥只用于本次离线审核。
+
+本次没有连接设备。4K 出画面、风扇转速、直通停充和 Wi-Fi 状态来自既有记录或使用反馈。v11 已构建并冷启动，多轮 DP 显示器热插拔后的 USB 重连仍待实机复测。14 天维护到期由模拟时钟验证。详见[已知问题](KNOWN_ISSUES.md)。

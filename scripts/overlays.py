@@ -5,6 +5,7 @@ import hashlib
 import io
 from pathlib import Path
 import re
+import stat
 import subprocess
 import sys
 import tempfile
@@ -79,7 +80,7 @@ def merge_manifest(source):
     return result
 
 
-def edit_init(source, repair=False, hide=True):
+def edit_init(source, repair=False, hide=True, guard=False):
     raw = (OVERLAY / "init.rtx.rc.fragment").read_text()
     pieces = re.split(r"^# @(\w+)\n", raw, flags=re.M)
     blocks = dict(zip(pieces[1::2], pieces[2::2]))
@@ -111,7 +112,12 @@ def edit_init(source, repair=False, hide=True):
         lines.insert(user, blocks["data"])
     lines.insert(late, blocks["mixer"] + "\n")
     lines.insert(early + 1, blocks["early"])
-    return ("".join(lines).rstrip() + "\n\n" + blocks["bridge"] + (blocks["dsu"] if hide else "")).encode()
+    services = [blocks["bridge"], blocks["daily"]]
+    if hide:
+        services.append(blocks["dsu"])
+    if guard:
+        services.append(blocks["grant"])
+    return ("".join(lines).rstrip() + "\n\n" + "\n".join(services)).encode()
 
 
 def properties(source, values):
@@ -127,14 +133,69 @@ def properties(source, values):
     return text.encode()
 
 
+def check_app_tree(gsi):
+    """Reject layouts that cannot be rebound safely before creating an image."""
+    name = "system/system_ext/app"
+    if gsi.is_dir():
+        apps = gsi / name
+        if not apps.is_dir() or apps.resolve() != gsi.resolve() / name:
+            raise ValueError("Expected a real system_ext/app directory")
+        entries = [(p.name, p.lstat().st_mode) for p in apps.iterdir()]
+    else:
+        listing = subprocess.check_output(["debugfs", "-R", "ls -p /" + name,
+                                           str(gsi.resolve())], text=True)
+        entries = []
+        for line in listing.splitlines():
+            if not line:
+                continue
+            fields = line.split("/")
+            if len(fields) < 7 or not fields[2]:
+                raise ValueError("Unexpected system_ext/app listing")
+            entries.append((fields[5], int(fields[2], 8)))
+        if not any(child == "." and stat.S_ISDIR(mode) for child, mode in entries):
+            raise ValueError("Missing system_ext/app directory")
+    for child, mode in entries:
+        if child == "RtxBatteryGuard" or not (stat.S_ISDIR(mode) or stat.S_ISREG(mode)):
+            raise ValueError("Conflicting or unsupported system_ext/app entry")
+
+
+def battery_guard(path):
+    """Verify exactly the bytes we will embed. Signing identity is the operator's choice."""
+    if ROOT in path.resolve().parents or not path.is_file():
+        raise ValueError("Choose a trusted Battery Guard APK outside the checkout")
+    with path.open("rb") as stream:
+        data = stream.read((4 << 20) + 1)
+    if not data or len(data) > 4 << 20:
+        raise ValueError("Battery Guard APK must fit the 4 MiB app tmpfs")
+    with tempfile.TemporaryDirectory() as tmp:
+        apk = Path(tmp).resolve() / "RtxBatteryGuard.apk"
+        if ROOT in apk.parents:
+            raise ValueError("Choose TMPDIR outside the repository")
+        apk.write_bytes(data)
+        subprocess.run(["apksigner", "verify", str(apk)], check=True)
+        info = subprocess.check_output(["aapt2", "dump", "badging", str(apk)], text=True)
+    permissions = re.findall(r"^uses-permission[^:]*: name='([^']+)'", info, re.M)
+    if (not info.startswith("package: name='dev.rtx.batteryguard' ")
+            or permissions != ["android.permission.WRITE_SECURE_SETTINGS"]):
+        raise ValueError("Unexpected Battery Guard package or permissions")
+    return data
+
+
 def prepare(args):
     props = configparser.ConfigParser(interpolation=None)
     props.read(OVERLAY / "props/rtx_overlay.prop")
     if props["system"]["ro.gsid.image_running"] != "true":
         raise ValueError("Missing persistent data block safeguard")
+    guard = args.battery_guard_apk
+    if guard is None:
+        print("No --battery-guard-apk: skipping system_ext/app overlay and permission grant. "
+              "Charge protection remains active.")
+    else:
+        apk = battery_guard(guard)
+        check_app_tree(args.gsi)
     gsi = args.gsi
     init = edit_init(read_file(gsi, "system/etc/init/hw/init.rc"), args.repair_empty_data,
-                     not args.keep_dsu_ui)
+                     not args.keep_dsu_ui, guard is not None)
     mixer = (args.mixer.read_bytes() if args.mixer else
              read_file(args.vendor, "etc/mixer_paths_tavil_xb.xml"))
     bt = args.bt.read_bytes() if args.bt else bluetooth(gsi)
@@ -147,7 +208,12 @@ def prepare(args):
         "mixer_paths_tavil_xb.xml": patch_mixer_xb.patch(mixer, args.gain),
         "libbluetooth_jni.so": patch_bt_scs.patch(bt),
     }
-    for name in ("rtx_bt_fix", "rtx_hide_dsu", "rtx_mixer_fix", "rtx_fix_data"):
+    scripts = ["rtx_bt_fix", "rtx_hide_dsu", "rtx_mixer_fix", "rtx_fix_data",
+               "rtx_zram_tune", "rtx_charge_limit"]
+    if guard is not None:
+        files["RtxBatteryGuard.apk"] = apk
+        scripts.append("rtx_battery_guard_grant")
+    for name in scripts:
         files[name + ".sh"] = (OVERLAY / "scripts" / (name + ".sh")).read_bytes()
     for name, buf in files.items():
         print(hashlib.sha256(buf).hexdigest(), name)

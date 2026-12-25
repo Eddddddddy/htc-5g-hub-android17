@@ -49,7 +49,8 @@ ram=/newroot/system/lib64/hwasan
 mount -t tmpfs -o size=32M,mode=0755 tmpfs "$ram" || fail "overlay tmpfs"
 for name in busybox audioserver.rc system_build.prop product_build.prop init.rc \
     framework.xml mixer_paths_tavil_xb.xml libbluetooth_jni.so rtx_audio_hal_5_bridge \
-    rtx_bt_fix.sh rtx_mixer_fix.sh rtx_hide_dsu.sh rtx_fix_data.sh; do
+    rtx_bt_fix.sh rtx_mixer_fix.sh rtx_hide_dsu.sh rtx_fix_data.sh \
+    rtx_zram_tune.sh rtx_charge_limit.sh; do
     cp "/bin/$name" "$ram/$name" || fail "copy $name"
     case "$name" in
         busybox|*.sh|rtx_audio_hal_5_bridge) mode=0755 ;;
@@ -65,6 +66,34 @@ bind_file system_build.prop build.prop
 bind_file product_build.prop product/etc/build.prop
 bind_file init.rc etc/init/hw/init.rc
 bind_file framework.xml etc/vintf/manifest.xml
+
+# Preserve the original tree before covering it. No APK means no app mounts.
+if [ -f /bin/RtxBatteryGuard.apk ]; then
+    apps=/newroot/system/system_ext/app
+    [ -d "$apps" ] && [ ! -L "$apps" ] || fail "system_ext/app unavailable"
+    mkdir "$ram/sysext_app_orig" || fail "mkdir original apps"
+    mount -o bind "$apps" "$ram/sysext_app_orig" || fail "save original apps"
+    mount -t tmpfs -o size=4M,mode=0755 tmpfs "$apps" || fail "app tmpfs"
+    for p in "$ram"/sysext_app_orig/* "$ram"/sysext_app_orig/.[!.]* "$ram"/sysext_app_orig/..?*; do
+        [ ! -L "$p" ] || fail "unexpected app symlink"
+        [ -e "$p" ] || continue
+        name=${p##*/}
+        [ "$name" != RtxBatteryGuard ] || fail "Battery Guard already exists"
+        if [ -d "$p" ]; then
+            mkdir "$apps/$name" || fail "mkdir $name"
+        elif [ -f "$p" ]; then
+            : > "$apps/$name" || fail "create $name"
+        else
+            fail "unexpected app entry"
+        fi
+        mount -o bind "$p" "$apps/$name" || fail "restore $name"
+    done
+    mkdir "$apps/RtxBatteryGuard" || fail "mkdir Battery Guard"
+    apk="$apps/RtxBatteryGuard/RtxBatteryGuard.apk"
+    cp /bin/RtxBatteryGuard.apk "$apk" && chmod 0644 "$apk" || fail "copy Battery Guard"
+    grant=rtx_battery_guard_grant.sh
+    cp "/bin/$grant" "$ram/$grant" && chmod 0755 "$ram/$grant" || fail "copy grant"
+fi
 
 for fs in /sys /proc /dev; do umount -l "$fs" || fail "detach $fs"; done
 exec /bin/busybox switch_root /newroot /init

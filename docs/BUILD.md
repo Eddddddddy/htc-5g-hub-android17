@@ -47,7 +47,7 @@ docker run --rm --network none -e JOBS=2 \
 
 The Dockerfile uses Ubuntu 18.04 for the original Clang 6.0 and GCC 7 environment. Image preparation requires a package mirror serving those versions. Keep this older toolchain isolated. For an existing equivalent build container, mount `kernel/` read-only at `/port` and invoke `sh /port/build_kernel.sh build` with the same input and writable output mounts. `INPUTS` and `OUTPUT` override those container paths. Never unpack the kernel tree onto a case-insensitive host bind mount.
 
-The seven numbered patches apply with zero fuzz. They step to 4.14.84, fix the MSM GSI build, add EROFS, update LZ4, fix big-pcluster reads, bound dm-verity prefetch and adapt `vendor/sm8150-perf_defconfig`. DTC is built from source. `check` runs through `olddefconfig`. `build` also builds `Image.lz4-dtb` and modules and checks the exported symbol table. A failed check stops the build. Do not use stale output from an earlier run.
+All ten patches (0001–0010) apply in order with zero fuzz. They step to 4.14.84, fix the MSM GSI build, add EROFS, update LZ4, fix big-pcluster reads, bound dm-verity prefetch and adapt `vendor/sm8150-perf_defconfig`. The last three quiet the MAX31760 log, restore USB HS PHY power and correct cfg80211 scan timestamps. The build checks the three resulting source hashes before compiling DTC. `check` runs through `olddefconfig`. `build` also builds `Image.lz4-dtb` and modules and checks the exported symbol table. A failed check stops the build. Do not use stale output from an earlier run.
 
 | Expected output | SHA-256 |
 |---|---|
@@ -97,6 +97,20 @@ The script generates C++ headers in temporary storage. For the mixed reference w
 
 The compiler targets Android API 35, ARM64 PIE, C++17. A temporary libc++ configuration selects the platform `std::__1` namespace. The linker uses the GSI's libc++ and HIDL libraries. Do not package those libraries. The expected executable is `$BRIDGE_OUT/rtx_audio_hal_5_bridge`.
 
+## Optional companion builds
+
+Use Bash, Python 3, JDK 21, Android SDK Platform 37, Build Tools 37.0.0, OpenSSL and zip. Set `ANDROID_HOME` and `JAVA_HOME` to local installations. These commands need no network or device. The first build creates separate private keys in `$HOME/.android/rtx-volume-tile` and `$HOME/.android/rtx-battery-guard`. Override these with `RTX_KEY_DIR` and `RTX_BATTERY_KEY_DIR`. Keep both the store and password outside the checkout and reuse the same identity for upgrades.
+
+```sh
+export PATH="$JAVA_HOME/bin:$ANDROID_HOME/build-tools/37.0.0:$PATH"
+export RTX_APP_OUT="$OUT/apps"
+apps/rtx-volume-tile/build.sh
+apps/rtx-battery-guard/build.sh
+apps/rtx-battery-guard/verify.sh
+```
+
+The volume build runs the icon tests. Both builds check alignment and signing. Battery Guard verification also tests the charge state parser, translations, Settings metadata and DEX. Volume Tile is installed separately. Never pass it to the boot builder.
+
 ## 4. Prepare BusyBox and check the overlays
 
 In a separate clean BusyBox source tree, use an ARM64 Linux cross-toolchain with static libc. The following example uses a standard GNU cross-toolchain.
@@ -121,6 +135,18 @@ Check `busybox.links` or your BusyBox configuration for `sh`, `mount` with bind 
 python3 -B scripts/build_boot_img.py --check-overlays \
   --gsi "$INPUT/system.img" --vendor "$INPUT/vendor.img"
 ```
+
+By default the builder prints a skip notice, keeps the original app directory and omits the grant service. The zRAM, charge and WiGig policies remain active. To include **Settings → Battery → Battery Charge Protection**, add the same option to the check and the final packaging command.
+
+```sh
+python3 -B scripts/build_boot_img.py --check-overlays \
+  --gsi "$INPUT/system.img" --vendor "$INPUT/vendor.img" \
+  --battery-guard-apk "$RTX_APP_OUT/RtxBatteryGuard.apk"
+```
+
+Use only your own trusted build. The builder runs `apksigner verify` and checks the package and permission with `aapt2`. A valid signature alone does not establish authorship. The APK must fit in 4 MiB. Check that the GSI has an ordinary `system/system_ext/app/` directory without symlink entries or a conflicting `RtxBatteryGuard` child.
+
+**中文构建说明**　先准备本地工具链和私有输入，再按序应用 0001–0010。应用构建与签名均在仓库外进行。若需要“设置 → 电池”入口，检查和封装两步都要传入同一个自编译的电池应用，并将 Build Tools 加入 PATH。省略参数会跳过应用挂载与授权，保留默认充电策略。音量磁贴单独安装。
 
 This reads `system/etc/init/hw/init.rc`, both property files and the framework manifest. The builder inserts actions at checked anchors, adds the two factory declarations and modifies the properties in memory. It reads `system/apex/com.android.bt.capex` → `original_apex` → `apex_payload.img` → `lib64/libbluetooth_jni.so`. A private temporary directory holds the inner ext4 payload only while it is read. The mixer comes from `etc/mixer_paths_tavil_xb.xml` inside the vendor input.
 

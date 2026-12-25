@@ -1,6 +1,10 @@
 HTC 5G Hub Android 17 community port
 
-The standalone audio bridge and project tooling are licensed under the
+RtxVolumeTile 1.2.0 and RtxBatteryGuard 1.0.0 in apps/ are independent
+Apache-2.0 projects. Their Java sources, Android resources, tests and build
+scripts are included. Local builds and signing credentials stay external.
+
+The standalone audio bridge, RAM overlay scripts and tooling use the
 Apache License, Version 2.0. The audioserver service definition adapts
 Android Open Source Project code under that license. It selects the HTC
 vendor HAL and omits generic service and VTS triggers. Generated headers,
@@ -9,7 +13,8 @@ Android system files and proprietary vendor components are external inputs.
 Kernel patches and configuration changes are distributed under GPL-2.0-only.
 They apply to the HTC Linux 4.14.83 release. The series includes Linux
 4.14.84 changes, a GPL EROFS backport with original source notices, Linux
-5.15 LZ4 changes, and device-specific integration work. Preserve existing
+5.15 LZ4 changes, and device-specific integration work for
+the fan controller, USB HS PHY and cfg80211. Preserve existing
 per-file notices and alternate licenses. The kernel build shell script
 and Dockerfile are Apache-2.0. No complete kernel or binary is distributed.
 

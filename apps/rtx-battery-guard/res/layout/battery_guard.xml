@@ -1,0 +1,101 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/root" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@color/background" android:orientation="vertical">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:minHeight="60dp" android:gravity="center_vertical" android:paddingHorizontal="12dp">
+        <ImageButton
+            android:id="@+id/back" android:layout_width="48dp" android:layout_height="48dp"
+            android:src="@drawable/ic_back" android:background="?android:attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/back"/>
+        <TextView style="@style/Heading" android:layout_marginStart="10dp"
+            android:text="@string/entry_title" android:textSize="23sp"/>
+    </LinearLayout>
+    <ScrollView android:layout_width="match_parent" android:layout_height="0dp"
+        android:layout_weight="1" android:clipToPadding="false">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:paddingHorizontal="18dp" android:paddingTop="4dp" android:paddingBottom="18dp"
+            android:orientation="vertical">
+            <TextView android:id="@+id/notice" style="@style/Detail"
+                android:layout_width="match_parent" android:layout_marginBottom="12dp"
+                android:background="@drawable/card" android:backgroundTint="@color/hint_surface"
+                android:paddingHorizontal="16dp" android:paddingVertical="12dp"
+                android:textColor="@color/hint_ink" android:visibility="gone"
+                android:accessibilityLiveRegion="polite"/>
+            <LinearLayout android:id="@+id/body"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:orientation="vertical" android:baselineAligned="false">
+                <LinearLayout android:id="@+id/status_card" style="@style/Card"
+                    android:backgroundTint="@color/status_surface"
+                    android:paddingHorizontal="22dp" android:paddingVertical="20dp">
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:gravity="center_vertical">
+                        <ImageView android:layout_width="26dp" android:layout_height="26dp"
+                            android:layout_marginEnd="8dp" android:src="@drawable/ic_battery_guard"
+                            android:importantForAccessibility="no"/>
+                        <TextView style="@style/Heading" android:text="@string/battery"
+                            android:textSize="16sp" android:textColor="@color/accent"/>
+                    </LinearLayout>
+                    <TextView android:id="@+id/level" style="@style/Heading"
+                        android:textSize="56sp" android:fontFeatureSettings="tnum"
+                        android:includeFontPadding="false" android:layout_marginTop="6dp"
+                        android:text="@string/unknown" android:accessibilityHeading="false"/>
+                    <ProgressBar android:id="@+id/meter" style="?android:attr/progressBarStyleHorizontal"
+                        android:layout_width="match_parent" android:layout_height="10dp"
+                        android:progressDrawable="@drawable/level" android:layout_marginTop="8dp"
+                        android:importantForAccessibility="no" android:indeterminate="false" android:max="100"/>
+                    <TextView android:id="@+id/telemetry" style="@style/Detail" android:layout_marginTop="10dp"/>
+                    <TextView android:id="@+id/mode" style="@style/Heading"
+                        android:layout_marginTop="18dp" android:text="@string/unavailable"
+                        android:textSize="20sp" android:textColor="@color/accent"/>
+                    <TextView android:id="@+id/applied" style="@style/Detail"
+                        android:layout_marginTop="4dp" android:visibility="gone"/>
+                    <Space android:layout_width="match_parent" android:layout_height="16dp"
+                        android:layout_weight="1"/>
+                    <View android:layout_width="match_parent" android:layout_height="1dp"
+                        android:background="@color/divider" android:layout_marginBottom="16dp"/>
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:gravity="center_vertical">
+                        <TextView style="@style/RowLabel" android:text="@string/last"/>
+                        <TextView style="@style/RowValue" android:id="@+id/last"/>
+                    </LinearLayout>
+                    <LinearLayout android:id="@+id/next_row" android:layout_width="match_parent"
+                        android:layout_height="wrap_content" android:layout_marginTop="12dp"
+                        android:gravity="center_vertical">
+                        <TextView style="@style/RowLabel" android:text="@string/next"/>
+                        <TextView style="@style/RowValue" android:id="@+id/next"/>
+                    </LinearLayout>
+                </LinearLayout>
+                <LinearLayout android:id="@+id/controls" android:layout_width="match_parent"
+                    android:layout_height="wrap_content" android:orientation="vertical"
+                    android:layout_marginTop="14dp">
+                    <LinearLayout style="@style/Card">
+                        <TextView style="@style/Heading" android:text="@string/limit_title"
+                            android:labelFor="@+id/limits"/>
+                        <RadioGroup android:id="@id/limits" style="@style/Options"/>
+                        <TextView style="@style/Detail" android:layout_marginTop="8dp"
+                            android:text="@string/limit_note"/>
+                    </LinearLayout>
+                    <LinearLayout style="@style/Card" android:layout_marginTop="14dp">
+                        <TextView style="@style/Heading" android:text="@string/interval_title"
+                            android:labelFor="@+id/intervals"/>
+                        <RadioGroup android:id="@id/intervals" style="@style/Options"/>
+                        <TextView style="@style/Detail" android:layout_marginTop="8dp"
+                            android:fontFamily="sans-serif-medium" android:textColor="@color/accent"
+                            android:text="@string/recommended"/>
+                        <TextView style="@style/Detail" android:layout_marginTop="4dp"
+                            android:text="@string/maint_note" android:lineSpacingExtra="2dp"/>
+                        <Button android:id="@+id/maintenance" android:layout_width="match_parent"
+                            android:layout_height="wrap_content" android:minHeight="48dp"
+                            android:layout_marginTop="14dp" android:background="@drawable/action"
+                            android:backgroundTint="@null" android:stateListAnimator="@null"
+                            android:text="@string/start" android:textAllCaps="false"
+                            android:fontFamily="sans-serif-medium" android:textSize="16sp"
+                            android:textColor="@color/on_accent"/>
+                    </LinearLayout>
+                </LinearLayout>
+            </LinearLayout>
+        </LinearLayout>
+    </ScrollView>
+</LinearLayout>

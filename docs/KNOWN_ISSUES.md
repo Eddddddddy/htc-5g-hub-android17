@@ -11,7 +11,7 @@
 
 **AudioFX opens, yet the effect may be silent.** The framework mix thread offers `PCM_FLOAT`. The legacy Qualcomm SAFX implementation expects `PCM_16_BIT` at `SET_CONFIG`. A rejected configuration leaves the effect chain inactive. The app and the effects factory can both be running in this state. Format conversion or another effects implementation would be separate work.
 
-**Volume controls.** Use Settings → Sound → Media volume or a software volume panel. Start at a low level with a familiar local track. The Hub has no dedicated volume rocker. Avoid assuming keyboard shortcuts or phone recovery key combinations work.
+**Volume controls.** Use Settings → Sound → Media volume or add the optional [Volume Tile](../apps/rtx-volume-tile/) to Quick Settings. Tap for the system slider or hold for Sound settings. Start at a low level with a familiar local track. The Hub has no dedicated volume rocker. Avoid assuming keyboard shortcuts or phone recovery key combinations work.
 
 **Microphone.** Only the `handset-mic` path changes. Each DEC7 step on the reference codec is 1 dB. The values below are relative to its stock setting. More gain raises both signal and noise, and nearby loud sounds may clip.
 
@@ -31,6 +31,19 @@ Rebuild from the original vendor XML for each setting. Other board revisions and
 
 To retain the UI, build with `--keep-dsu-ui`. This does not re-enable a package disabled earlier. After booting an image without that oneshot, use the system app settings to enable Dynamic System Updates for the owner, or run `pm enable --user 0 com.android.dynsystem` from an authorized Android shell. The next default build will disable it again. Never modify the FRP partition to adjust notifications.
 
+## Power, memory and application limits
+
+- The 70% limit aims to reduce time at high charge. It cannot guarantee battery health or prevent swelling. It does not force discharge. With external power connected and charging stopped the driver can still report Discharging. Check the input and charging readback together.
+- The reference verified a manual request, cancellation and completion via Full status. No real 14-day wait was observed. The file named `last_full_epoch` is a scheduling baseline. It can also reflect initialization or cancellation of automatic maintenance. The 32-bit shell accepts synchronized epoch seconds through 2147483647. Invalid clocks suspend calendar scheduling.
+- Settings updates normally take several seconds and depend on owner XML changes. A missing grant makes the Settings UI read-only. The reference system allowed tmpfs app access under Permissive and logged policy denials. An incompatible app directory can prevent startup. Omit the APK when uncertain.
+- zRAM expansion can be deferred under memory pressure. Swap recovery after a write failure is best effort. The post-boot charge service enforces swappiness even when charging limits are disabled.
+
 ## Hardware coverage
 
-The [support matrix](../README.md#hardware-status) distinguishes detection from exercise. The SIM-less audit cannot establish cellular, voice or 5G service. There was no Ethernet link, fan stress test or deep sleep/wake cycle. Registration of hardware codecs does not confirm real-time playback. A quiet v8 boot did not repeat the earlier speaker or microphone tests.
+The [support matrix](../README.md#hardware-status) distinguishes detection from exercise. Cellular 5G, voice, Ethernet traffic and sustained hardware decoding remain unverified. The fan ran at 4,037–4,054 RPM during a short load test. This does not establish sustained cooling performance.
+
+The pre-fix deep-sleep failure discarded every scan result. After the timestamp fix, v11 passed all 20 results through the framework and connected on 5 GHz in a post-boot check. Wake operation is also reported by the operator. Long suspend cycles have yet to be stress-tested.
+
+A USB-C DP Alt Mode monitor displayed a 4K picture. After removal, the Hub could fail to enumerate on a USB host. The v11 HS PHY fix built and cold-booted. Repeated display attachment, removal and USB host reconnection still require a monitor and device retest.
+
+**中文验证边界**　风扇已在短时负载下自动起转。4K 输出和 USB 主机重连是两项独立测试，后者仍待多轮实机复测。5 GHz 指 Wi-Fi 频段，未验证蜂窝 5G。单次满充、取消及复位已有真机记录，14 天到期由离线模拟覆盖。限充不保证防止鼓包，内存不足时 zRAM 扩容会延后。

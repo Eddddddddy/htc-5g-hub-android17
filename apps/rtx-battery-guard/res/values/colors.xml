@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<resources>
+    <color name="background">#F2F5F5</color>
+    <color name="surface">#FFFFFF</color>
+    <color name="status_surface">#D7EFE9</color>
+    <color name="ink">#172623</color>
+    <color name="secondary">#50645F</color>
+    <color name="accent">#006B58</color>
+    <color name="on_accent">#FFFFFF</color>
+    <color name="track">#ACD3C7</color>
+    <color name="divider">#260B584B</color>
+    <color name="option">#EDF2F1</color>
+    <color name="ripple">#3317836F</color>
+    <color name="hint_surface">#FFF0D3</color>
+    <color name="hint_ink">#704200</color>
+</resources>
