@@ -1,0 +1,70 @@
+#!/bin/busybox sh
+# SPDX-License-Identifier: Apache-2.0
+export PATH=/bin
+umask 022
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+mount -t tmpfs -o mode=0755 tmpfs /dev
+mknod /dev/null c 1 3
+mknod /dev/console c 5 1
+mknod /dev/kmsg c 1 11
+exec </dev/null >/dev/kmsg 2>&1
+
+fail() {
+    echo "RTX DAILY FAIL: $*"
+    while :; do sleep 60; done
+}
+
+mkdir -p /dev/block
+SYS=
+for d in /sys/block/sd*; do
+    [ -d "$d" ] || continue
+    for p in "$d"/sd*; do
+        [ -f "$p/uevent" ] || continue
+        name=
+        while IFS='=' read -r k v; do
+            case "$k" in
+                PARTNAME) name="$v" ;;
+            esac
+        done < "$p/uevent"
+        if [ "$name" = "system_a" ]; then
+            majmin=$(cat "$p/dev" 2>/dev/null)
+            [ -n "$majmin" ] || continue
+            mknod /dev/block/system_a b "${majmin%%:*}" "${majmin##*:}" || true
+            [ -b /dev/block/system_a ] && SYS=/dev/block/system_a
+            break 2
+        fi
+    done
+done
+[ -b "$SYS" ] || fail "system_a block node not found"
+
+mount -t ext4 -o ro,noload "$SYS" /newroot || fail "ext4 mount $SYS"
+[ "$(readlink /newroot/init)" = "/system/bin/init" ] || fail "unexpected /newroot/init"
+[ -x /newroot/system/bin/init ] || fail "missing Android init"
+[ -x /newroot/system/bin/bootstrap/linker64 ] || fail "missing linker64"
+
+# Device paths are Android ABI mount points. Only the tmpfs is writable.
+ram=/newroot/system/lib64/hwasan
+[ -d "$ram" ] && [ ! -L "$ram" ] || fail "overlay directory unavailable"
+mount -t tmpfs -o size=32M,mode=0755 tmpfs "$ram" || fail "overlay tmpfs"
+for name in busybox audioserver.rc system_build.prop product_build.prop init.rc \
+    framework.xml mixer_paths_tavil_xb.xml libbluetooth_jni.so rtx_audio_hal_5_bridge \
+    rtx_bt_fix.sh rtx_mixer_fix.sh rtx_hide_dsu.sh rtx_fix_data.sh; do
+    cp "/bin/$name" "$ram/$name" || fail "copy $name"
+    case "$name" in
+        busybox|*.sh|rtx_audio_hal_5_bridge) mode=0755 ;;
+        *) mode=0644 ;;
+    esac
+    chmod "$mode" "$ram/$name" || fail "chmod $name"
+done
+bind_file() {
+    mount -o bind "$ram/$1" "/newroot/system/$2" || fail "bind $2"
+}
+bind_file audioserver.rc etc/init/audioserver.rc
+bind_file system_build.prop build.prop
+bind_file product_build.prop product/etc/build.prop
+bind_file init.rc etc/init/hw/init.rc
+bind_file framework.xml etc/vintf/manifest.xml
+
+for fs in /sys /proc /dev; do umount -l "$fs" || fail "detach $fs"; done
+exec /bin/busybox switch_root /newroot /init

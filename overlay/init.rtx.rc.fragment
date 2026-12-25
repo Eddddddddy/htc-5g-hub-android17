@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: Apache-2.0
+# The builder inserts commands into existing actions before appending services.
+# @early
+    setprop ro.devicerev ${ro.boot.devicerev}
+# @mixer
+    exec - root root -- /system/bin/sh /system/lib64/hwasan/rtx_mixer_fix.sh
+# @data
+    exec - root root -- /system/bin/sh /system/lib64/hwasan/rtx_fix_data.sh repair-empty
+# @bluetooth
+    exec - root root -- /system/bin/sh /system/lib64/hwasan/rtx_bt_fix.sh
+# @bridge
+service rtx_audio_hal_5_bridge /system/lib64/hwasan/rtx_audio_hal_5_bridge
+    class hal
+    user audioserver
+    group audio camera drmrpc inet media mediadrm net_bt net_bt_admin net_bw_acct wakelock
+    seclabel u:r:hal_audio_default:s0
+    ioprio rt 4
+
+# @dsu
+service rtx_hide_dsu /system/bin/sh /system/lib64/hwasan/rtx_hide_dsu.sh
+    user root
+    group root
+    oneshot
+    disabled
+
+on property:sys.boot_completed=1
+    start rtx_hide_dsu

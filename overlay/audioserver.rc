@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: Apache-2.0
+# Adapted from AOSP frameworks/av, services/audioserver. Use the HTC service name.
+service audioserver /system/bin/audioserver
+    class core
+    user audioserver
+    group audio camera drmrpc media mediadrm net_bt net_bt_admin net_bw_acct wakelock
+    capabilities BLOCK_SUSPEND SYS_NICE WAKE_ALARM
+    rlimit rtprio 10 10
+    ioprio rt 4
+    task_profiles ProcessCapacityHigh HighPerformance
+    onrestart restart vendor.audio-hal-2-0
+
+on property:init.svc.audioserver=running
+    start vendor.audio-hal-2-0

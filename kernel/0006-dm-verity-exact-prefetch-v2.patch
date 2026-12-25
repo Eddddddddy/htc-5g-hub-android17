@@ -1,0 +1,38 @@
+--- a/drivers/md/dm-verity-target.c
++++ b/drivers/md/dm-verity-target.c
+@@ -40,8 +40,8 @@
+ 
+ module_param_named(prefetch_cluster, dm_verity_prefetch_cluster, uint, S_IRUGO | S_IWUSR);
+ 
+-static int dm_verity_hash_prefetch_min_size = CONFIG_DM_VERITY_HASH_PREFETCH_MIN_SIZE;
+-module_param_named(prefetch_min_size, dm_verity_hash_prefetch_min_size, int, S_IRUGO | S_IWUSR);
++static int dm_verity_hash_prefetch_min_size = 0;
++module_param_named(prefetch_min_size, dm_verity_hash_prefetch_min_size, int, S_IRUGO);
+ 
+ struct dm_verity_prefetch_work {
+ 	struct work_struct work;
+@@ -612,7 +612,6 @@
+ 		container_of(work, struct dm_verity_prefetch_work, work);
+ 	struct dm_verity *v = pw->v;
+ 	int i;
+-	sector_t prefetch_size;
+ 
+ 	for (i = v->levels - 2; i >= 0; i--) {
+ 		sector_t hash_block_start;
+@@ -635,14 +634,9 @@
+ 				hash_block_end = v->hash_blocks - 1;
+ 		}
+ no_prefetch_cluster:
+-		// for emmc, it is more efficient to send bigger read
+-		prefetch_size = max((sector_t)dm_verity_hash_prefetch_min_size,
+-			hash_block_end - hash_block_start + 1);
+-		if ((hash_block_start + prefetch_size) >= (v->hash_start + v->hash_blocks)) {
+-			prefetch_size = hash_block_end - hash_block_start + 1;
+-		}
++		/* RTX P0: upstream v4.14 exact-range hash prefetch (no min-size overrun). */
+ 		dm_bufio_prefetch(v->bufio, hash_block_start,
+-				  prefetch_size);
++				  hash_block_end - hash_block_start + 1);
+ 	}
+ 
+ 	kfree(pw);

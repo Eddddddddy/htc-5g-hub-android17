@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+[system]
+ro.gsid.image_running=true
+ro.surface_flinger.primary_display_orientation=ORIENTATION_90
+
+[product]
+persist.sys.usb.config=mtp,adb
+persist.vendor.usb.config=mtp,adb
