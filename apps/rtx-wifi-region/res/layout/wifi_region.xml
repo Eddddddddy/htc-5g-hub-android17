@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/root" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@color/background" android:orientation="vertical">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:minHeight="60dp" android:gravity="center_vertical" android:paddingHorizontal="12dp">
+        <ImageButton android:id="@+id/back" android:layout_width="48dp" android:layout_height="48dp"
+            android:src="@drawable/ic_back" android:background="?android:attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/back"/>
+        <TextView style="@style/Heading" android:layout_marginStart="10dp"
+            android:text="@string/entry_title" android:textSize="23sp"/>
+    </LinearLayout>
+    <ScrollView android:id="@+id/scroll" android:layout_width="match_parent"
+        android:layout_height="0dp" android:layout_weight="1" android:clipToPadding="false">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:paddingHorizontal="18dp" android:paddingTop="4dp" android:paddingBottom="18dp"
+            android:orientation="vertical">
+            <LinearLayout style="@style/Card" android:backgroundTint="@color/status_surface">
+                <LinearLayout android:id="@+id/metrics" android:layout_width="match_parent"
+                    android:layout_height="wrap_content" android:baselineAligned="false">
+                    <LinearLayout style="@style/Metric" android:layout_weight="1.5">
+                        <TextView style="@style/Detail" android:text="@string/target"/>
+                        <TextView style="@style/Value" android:id="@+id/target" android:textColor="@color/accent"/>
+                    </LinearLayout>
+                    <LinearLayout style="@style/Metric" android:layout_weight="1.5">
+                        <TextView style="@style/Detail" android:text="@string/active"/>
+                        <TextView style="@style/Value" android:id="@+id/active"/>
+                    </LinearLayout>
+                    <LinearLayout style="@style/Metric">
+                        <TextView style="@style/Detail" android:text="@string/channels"/>
+                        <TextView style="@style/Value" android:id="@+id/channels"/>
+                    </LinearLayout>
+                </LinearLayout>
+                <View android:layout_width="match_parent" android:layout_height="1dp"
+                    android:layout_marginVertical="10dp" android:background="@color/divider"/>
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:gravity="center_vertical">
+                    <ImageView android:layout_width="22dp" android:layout_height="22dp"
+                        android:layout_marginEnd="9dp" android:src="@drawable/ic_wifi_region"
+                        android:importantForAccessibility="no"/>
+                    <TextView style="@style/Detail" android:id="@+id/status"
+                        android:textColor="@color/accent" android:accessibilityLiveRegion="polite"/>
+                </LinearLayout>
+            </LinearLayout>
+            <TextView android:id="@+id/notice" style="@style/Detail" android:layout_width="match_parent"
+                android:layout_marginTop="10dp" android:background="@drawable/card"
+                android:backgroundTint="@color/hint_surface" android:textColor="@color/hint_ink"
+                android:paddingHorizontal="16dp" android:paddingVertical="12dp"
+                android:visibility="gone" android:accessibilityLiveRegion="polite"/>
+            <LinearLayout style="@style/Card" android:layout_marginTop="14dp"
+                android:paddingHorizontal="10dp" android:paddingVertical="10dp">
+                <TextView style="@style/Heading" android:text="@string/choose"
+                    android:layout_marginStart="10dp" android:layout_marginVertical="6dp"/>
+                <LinearLayout android:id="@+id/options" android:layout_width="match_parent"
+                    android:layout_height="wrap_content" android:orientation="vertical"/>
+            </LinearLayout>
+        </LinearLayout>
+    </ScrollView>
+</LinearLayout>

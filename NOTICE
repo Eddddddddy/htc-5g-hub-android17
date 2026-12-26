@@ -1,8 +1,9 @@
 HTC 5G Hub Android 17 community port
 
-RtxVolumeTile 1.2.0 and RtxBatteryGuard 1.0.0 in apps/ are independent
-Apache-2.0 projects. Their Java sources, Android resources, tests and build
-scripts are included. Local builds and signing credentials stay external.
+RtxVolumeTile 1.2.0, RtxBatteryGuard 1.0.0 and RtxWifiRegion 1.1.0
+in apps/ are independent Apache-2.0 projects. Their Java sources,
+Android resources, tests and build scripts are included.
+Local builds and signing credentials stay external.
 
 The standalone audio bridge, RAM overlay scripts and tooling use the
 Apache License, Version 2.0. The audioserver service definition adapts

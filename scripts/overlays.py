@@ -80,7 +80,7 @@ def merge_manifest(source):
     return result
 
 
-def edit_init(source, repair=False, hide=True, guard=False):
+def edit_init(source, repair=False, hide=True, guard=False, wifi=False):
     raw = (OVERLAY / "init.rtx.rc.fragment").read_text()
     pieces = re.split(r"^# @(\w+)\n", raw, flags=re.M)
     blocks = dict(zip(pieces[1::2], pieces[2::2]))
@@ -117,6 +117,8 @@ def edit_init(source, repair=False, hide=True, guard=False):
         services.append(blocks["dsu"])
     if guard:
         services.append(blocks["grant"])
+    if wifi:
+        services.append(blocks["wifi"])
     return ("".join(lines).rstrip() + "\n\n" + "\n".join(services)).encode()
 
 
@@ -133,7 +135,11 @@ def properties(source, values):
     return text.encode()
 
 
-def check_app_tree(gsi):
+APP_BUDGET = 4 << 20
+PACKAGES = {"RtxBatteryGuard": "dev.rtx.batteryguard", "RtxWifiRegion": "dev.rtx.wifiregion"}
+
+
+def check_app_tree(gsi, selected=PACKAGES):
     """Reject layouts that cannot be rebound safely before creating an image."""
     name = "system/system_ext/app"
     if gsi.is_dir():
@@ -155,29 +161,30 @@ def check_app_tree(gsi):
         if not any(child == "." and stat.S_ISDIR(mode) for child, mode in entries):
             raise ValueError("Missing system_ext/app directory")
     for child, mode in entries:
-        if child == "RtxBatteryGuard" or not (stat.S_ISDIR(mode) or stat.S_ISREG(mode)):
+        if (child in selected or child.removesuffix(".apk") in selected
+                or not (stat.S_ISDIR(mode) or stat.S_ISREG(mode))):
             raise ValueError("Conflicting or unsupported system_ext/app entry")
 
 
-def battery_guard(path):
+def companion_apk(path, name):
     """Verify exactly the bytes we will embed. Signing identity is the operator's choice."""
     if ROOT in path.resolve().parents or not path.is_file():
-        raise ValueError("Choose a trusted Battery Guard APK outside the checkout")
+        raise ValueError(f"Choose a trusted {name} APK outside the checkout")
     with path.open("rb") as stream:
-        data = stream.read((4 << 20) + 1)
-    if not data or len(data) > 4 << 20:
-        raise ValueError("Battery Guard APK must fit the 4 MiB app tmpfs")
+        data = stream.read(APP_BUDGET + 1)
+    if not data or len(data) > APP_BUDGET:
+        raise ValueError(f"{name} APK must fit the 4 MiB app tmpfs")
     with tempfile.TemporaryDirectory() as tmp:
-        apk = Path(tmp).resolve() / "RtxBatteryGuard.apk"
+        apk = Path(tmp).resolve() / (name + ".apk")
         if ROOT in apk.parents:
             raise ValueError("Choose TMPDIR outside the repository")
         apk.write_bytes(data)
         subprocess.run(["apksigner", "verify", str(apk)], check=True)
         info = subprocess.check_output(["aapt2", "dump", "badging", str(apk)], text=True)
     permissions = re.findall(r"^uses-permission[^:]*: name='([^']+)'", info, re.M)
-    if (not info.startswith("package: name='dev.rtx.batteryguard' ")
+    if (not info.startswith(f"package: name='{PACKAGES[name]}' ")
             or permissions != ["android.permission.WRITE_SECURE_SETTINGS"]):
-        raise ValueError("Unexpected Battery Guard package or permissions")
+        raise ValueError(f"Unexpected {name} package or permissions")
     return data
 
 
@@ -186,16 +193,19 @@ def prepare(args):
     props.read(OVERLAY / "props/rtx_overlay.prop")
     if props["system"]["ro.gsid.image_running"] != "true":
         raise ValueError("Missing persistent data block safeguard")
-    guard = args.battery_guard_apk
-    if guard is None:
-        print("No --battery-guard-apk: skipping system_ext/app overlay and permission grant. "
-              "Charge protection remains active.")
-    else:
-        apk = battery_guard(guard)
-        check_app_tree(args.gsi)
     gsi = args.gsi
+    inputs = {"RtxBatteryGuard": args.battery_guard_apk, "RtxWifiRegion": args.wifi_region_apk}
+    apps = {name: companion_apk(path, name) for name, path in inputs.items() if path is not None}
+    if apps:
+        # Each APK consumes whole pages on the reference device.
+        if sum((len(data) + 4095) // 4096 * 4096 for data in apps.values()) > APP_BUDGET:
+            raise ValueError("Combined APKs exceed the shared 4 MiB app tmpfs")
+        check_app_tree(gsi, apps)
+    else:
+        print("No companion APKs: skipping system_ext/app overlay, permission grants and Wi-Fi daemon. "
+              "Charge protection remains active.")
     init = edit_init(read_file(gsi, "system/etc/init/hw/init.rc"), args.repair_empty_data,
-                     not args.keep_dsu_ui, guard is not None)
+                     not args.keep_dsu_ui, guard="RtxBatteryGuard" in apps, wifi="RtxWifiRegion" in apps)
     mixer = (args.mixer.read_bytes() if args.mixer else
              read_file(args.vendor, "etc/mixer_paths_tavil_xb.xml"))
     bt = args.bt.read_bytes() if args.bt else bluetooth(gsi)
@@ -210,9 +220,12 @@ def prepare(args):
     }
     scripts = ["rtx_bt_fix", "rtx_hide_dsu", "rtx_mixer_fix", "rtx_fix_data",
                "rtx_zram_tune", "rtx_charge_limit"]
-    if guard is not None:
-        files["RtxBatteryGuard.apk"] = apk
+    for name, data in apps.items():
+        files[name + ".apk"] = data
+    if "RtxBatteryGuard" in apps:
         scripts.append("rtx_battery_guard_grant")
+    if "RtxWifiRegion" in apps:
+        scripts.extend(["rtx_wifi_region_grant", "rtx_wifi_region"])
     for name in scripts:
         files[name + ".sh"] = (OVERLAY / "scripts" / (name + ".sh")).read_bytes()
     for name, buf in files.items():

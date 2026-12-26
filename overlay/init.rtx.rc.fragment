@@ -70,3 +70,20 @@ service rtx_battery_guard_grant /system/bin/sh /system/lib64/hwasan/rtx_battery_
 
 on property:sys.boot_completed=1
     start rtx_battery_guard_grant
+
+# @wifi
+service rtx_wifi_region_grant /system/bin/sh /system/lib64/hwasan/rtx_wifi_region_grant.sh
+    user root
+    group root
+    oneshot
+    disabled
+
+service rtx_wifi_region /system/bin/sh /system/lib64/hwasan/rtx_wifi_region.sh
+    user root
+    group root system
+    disabled
+    ioprio idle 7
+
+on property:sys.boot_completed=1
+    start rtx_wifi_region_grant
+    start rtx_wifi_region

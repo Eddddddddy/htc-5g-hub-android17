@@ -69,11 +69,22 @@ Control structures are converted field by field where needed. For compatible que
 
 **中文摘要**　内核保留原风扇控制，仅降低停转日志级别。USB 恢复时在锁内先供电再开时钟。两条 Wi-Fi 扫描路径均按含休眠时间的时钟记录接收时刻。开机后独立运行 zRAM 调整和充电守护，默认 70% 停充、65% 恢复。守护约每 4 秒检查设置文件变化，不持续查询三个设置键。取消自动维护会重新起算周期，取消手动维护保留原周期。
 
+## 9. Network & internet settings in v2.1.0
+
+[RtxWifiRegion 1.1.0](../apps/rtx-wifi-region/) exports two `IA_SETTINGS` activities under `com.android.settings.category.ia.wireless`. Its sole declared permission is `WRITE_SECURE_SETTINGS`. With `--wifi-region-apk`, `sys.boot_completed=1` starts two independent init services.
+
+- [rtx_wifi_region_grant](../overlay/scripts/rtx_wifi_region_grant.sh) is a oneshot. It checks the owner package path up to 12 times. Only an exact match for `/system/system_ext/app/RtxWifiRegion/RtxWifiRegion.apk` allows a grant. It checks permission readback and reports `rtx.wifiregion.grant`.
+- [rtx_wifi_region](../overlay/scripts/rtx_wifi_region.sh) runs as root with idle I/O priority. It checks the owner settings file timestamp and inode every two seconds and reads `rtx_wifi_country_code` through Settings when they change. Missing or invalid values select `AUTO` and clear the forced country. A valid ISO code is reapplied on boot and when the interface returns. The daemon requests a scan, compares the framework country with `iw reg get` for `phy#0` and uses the driver’s 2.4 GHz band edge. The framework’s older AP capability list can be stale.
+
+**Wi-Fi Region Code** reads `rtx.wifi.region.state`. A typical confirmed value is `override:cfg=CN:active=CN:ch24=1-13:err=none`. While applying, the public daemon sends `pending` with `err=none` so the 1.1.0 UI shows progress. Wi-Fi off, apply failure and verification timeout are reported explicitly. The UI never infers active channels from the selection alone.
+
+**Network Connectivity Check** observes and writes six Global settings directly. The [profile table](../apps/rtx-wifi-region/#网络连通性检测) covers the primary and fallback URLs, HTTPS flag and mode. Android NetworkStack runs the probes. No app service or internet permission is needed. System defaults clear all six overrides.
+
 ## Boot and persistence
 
 1. The first [init](../overlay/init) locates only `system_a` by partition name, mounts ext4 read-only with `noload` and checks the Android init and bootstrap linker.
 2. A 32 MiB tmpfs at the existing `/system/lib64/hwasan` mount point holds the staged files. Five early binds cover the service file, two property files, main init configuration and framework manifest.
-3. Only with a local Battery Guard APK, init saves the original `/system/system_ext/app` as a bind at `sysext_app_orig`, mounts a 4 MiB tmpfs over the app directory and rebinds each original child. The loop also handles hidden entries and regular files. A symlink, conflicting name or failed bind stops boot. It copies the new APK with mode 0644. Without the APK, both this step and the permission service are omitted.
+3. With either or both system APKs, init saves the original `/system/system_ext/app` as a bind at `sysext_app_orig`, mounts a 4 MiB tmpfs over the app directory and rebinds each original child. The loop also handles hidden entries and regular files. A symlink, conflicting name or failed bind stops boot. It copies only selected APKs with mode 0644 and their scripts with mode 0755. Both apps share a single mount. With neither APK, the app mount and both grants are omitted. The Wi-Fi daemon is packaged only with its APK.
 4. `switch_root` passes control to Android init. Post-fs installs the mixer overlay. Immediately before `init_user0`, an **opt-in** repair may rename an empty legacy directory so vold can create a new one. Bluetooth runs before zygote. The DSU oneshot starts asynchronously after boot completion.
 
 | Change | Lifetime |
@@ -82,7 +93,8 @@ Control structures are converted field by field where needed. For compatible que
 | tmpfs, framework, mixer and Bluetooth binds | One boot, recreated by this image |
 | `ro.gsid.image_running=true` | Boot property retained for the reference GSI's persistent-data-block handling. No direct FRP access |
 | User 0 disabled state of `com.android.dynsystem` | Stored by PackageManager until re-enabled. The script attempts up to five times with a 14-second budget |
-| Battery Guard APK and original app binds | Recreated in memory only when packaged |
+| Battery Guard and Wi-Fi APKs, scripts and original app binds | Recreated in memory only when packaged |
+| `rtx_wifi_country_code` and the six `captive_portal_*` keys | Survive reboot and may survive removal of the overlay. Select AUTO and system defaults before removing the app to clear overrides |
 | Global charge settings, `/data/misc/rtx_battery/last_full_epoch`, both persistent WiGig switches and package permission records | Can survive restoring a boot image. PackageManager reconciles apps on boot |
 | Empty-directory rename, Android data and persisted settings | Survive a boot image restore. No cleanup or data deletion is performed by the helper |
 

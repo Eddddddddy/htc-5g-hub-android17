@@ -68,7 +68,7 @@ bind_file init.rc etc/init/hw/init.rc
 bind_file framework.xml etc/vintf/manifest.xml
 
 # Preserve the original tree before covering it. No APK means no app mounts.
-if [ -f /bin/RtxBatteryGuard.apk ]; then
+if [ -f /bin/RtxBatteryGuard.apk ] || [ -f /bin/RtxWifiRegion.apk ]; then
     apps=/newroot/system/system_ext/app
     [ -d "$apps" ] && [ ! -L "$apps" ] || fail "system_ext/app unavailable"
     mkdir "$ram/sysext_app_orig" || fail "mkdir original apps"
@@ -78,7 +78,10 @@ if [ -f /bin/RtxBatteryGuard.apk ]; then
         [ ! -L "$p" ] || fail "unexpected app symlink"
         [ -e "$p" ] || continue
         name=${p##*/}
-        [ "$name" != RtxBatteryGuard ] || fail "Battery Guard already exists"
+        case "${name%.apk}" in
+            RtxBatteryGuard|RtxWifiRegion)
+                [ ! -f "/bin/${name%.apk}.apk" ] || fail "app already exists: $name" ;;
+        esac
         if [ -d "$p" ]; then
             mkdir "$apps/$name" || fail "mkdir $name"
         elif [ -f "$p" ]; then
@@ -88,11 +91,21 @@ if [ -f /bin/RtxBatteryGuard.apk ]; then
         fi
         mount -o bind "$p" "$apps/$name" || fail "restore $name"
     done
-    mkdir "$apps/RtxBatteryGuard" || fail "mkdir Battery Guard"
-    apk="$apps/RtxBatteryGuard/RtxBatteryGuard.apk"
-    cp /bin/RtxBatteryGuard.apk "$apk" && chmod 0644 "$apk" || fail "copy Battery Guard"
-    grant=rtx_battery_guard_grant.sh
-    cp "/bin/$grant" "$ram/$grant" && chmod 0755 "$ram/$grant" || fail "copy grant"
+    install_app() {
+        mkdir "$apps/$1" || fail "mkdir $1"
+        apk="$apps/$1/$1.apk"
+        cp "/bin/$1.apk" "$apk" && chmod 0644 "$apk" || fail "copy $1"
+        shift
+        for script in "$@"; do
+            cp "/bin/$script" "$ram/$script" && chmod 0755 "$ram/$script" || fail "copy $script"
+        done
+    }
+    if [ -f /bin/RtxBatteryGuard.apk ]; then
+        install_app RtxBatteryGuard rtx_battery_guard_grant.sh
+    fi
+    if [ -f /bin/RtxWifiRegion.apk ]; then
+        install_app RtxWifiRegion rtx_wifi_region_grant.sh rtx_wifi_region.sh
+    fi
 fi
 
 for fs in /sys /proc /dev; do umount -l "$fs" || fail "detach $fs"; done

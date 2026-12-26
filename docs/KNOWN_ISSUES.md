@@ -38,6 +38,15 @@ To retain the UI, build with `--keep-dsu-ui`. This does not re-enable a package 
 - Settings updates normally take several seconds and depend on owner XML changes. A missing grant makes the Settings UI read-only. The reference system allowed tmpfs app access under Permissive and logged policy denials. An incompatible app directory can prevent startup. Omit the APK when uncertain.
 - zRAM expansion can be deferred under memory pressure. Swap recovery after a write failure is best effort. The post-boot charge service enforces swappiness even when charging limits are disabled.
 
+## Wi-Fi region and connectivity checks
+
+- Use the code for your actual location. `AUTO` restores platform selection. Country policy, firmware and radio capabilities determine available channels. The v12 CN scan on channel 13 does not establish hotspot support or guarantee that every channel can be used. The page shows the driver range after confirmation. If Wi-Fi is off, enable it and reopen the page after a few seconds.
+- The one-time permission grant checks the injected system path. A user-installed or updated APK at a different path will not receive a fresh grant from this service. If the page is read-only, check the installed path and grant. Choose a trusted local build before packaging either app.
+- If Android shows an exclamation mark because the default connectivity endpoint times out, select a reachable probe that returns HTTP 204. Toggle Wi-Fi once after saving. This cannot repair a broken connection. The selected provider receives system probes. Disabling checks also disables automatic public Wi-Fi sign-in prompts.
+- The six settings are written individually. A failed write triggers a best-effort restore and a fresh read. Review mixed settings before reconnecting. Select **System default (Google)** to clear all six overrides before removing the companion.
+
+**中文提示**　请按所在地选择地区码。信道 12、13 是否可用取决于法规、固件和驱动。网络连通性检测保存后重新开关 Wi-Fi。关闭检测会失去公共 Wi-Fi 登录提示。换回旧镜像前，建议先选择「自动」和「系统默认（Google）」。
+
 ## Hardware coverage
 
 The [support matrix](../README.md#hardware-status) distinguishes detection from exercise. Cellular 5G, voice, Ethernet traffic and sustained hardware decoding remain unverified. The fan ran at 4,037–4,054 RPM during a short load test. This does not establish sustained cooling performance.

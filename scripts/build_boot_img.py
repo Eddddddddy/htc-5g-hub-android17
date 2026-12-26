@@ -141,6 +141,8 @@ def main():
     parser.add_argument("--bt", type=Path, help="original JNI library, otherwise extract the GSI CAPEX")
     parser.add_argument("--battery-guard-apk", type=Path, metavar="PATH",
                         help="inject a trusted local Battery Guard build into system_ext/app")
+    parser.add_argument("--wifi-region-apk", type=Path, metavar="PATH",
+                        help="inject a trusted local RtxWifiRegion build and enable its grant and daemon")
     parser.add_argument("--gain", type=int, choices=(0, 4, 8), default=8)
     parser.add_argument("--repair-empty-data", action="store_true", help="allow one empty CE directory rename")
     parser.add_argument("--keep-dsu-ui", action="store_true", help="skip disabling the DSU UI package")

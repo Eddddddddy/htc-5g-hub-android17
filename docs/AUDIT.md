@@ -1,8 +1,19 @@
-# v2.0 offline review · 离线审计
+# Offline reviews · 离线审计
+
+## v2.1.0
+
+- 27 synthetic host tests cover all four app combinations, one shared mount, init service selection, the combined size limit, grant path checks, country list parity, Wi-Fi restart and mismatched driver reports.
+- RtxWifiRegion 1.1.0 passed 4,266 region and 415 connectivity assertions. Battery Guard passed 75 assertions and Volume Tile passed 10 icon cases. Each app built outside Git with a separate disposable signing identity. All three passed alignment and v3 signature checks.
+- `--check-overlays` accepted all four combinations with signed APKs, a synthetic system directory and mixer, and a matching private Bluetooth input. The APK verifier rejected all four wrong app/slot pairs.
+- The public integration was tested offline. Device observations refer to the v12 reference build. This release check did not build or flash a device image.
+
+本次审核使用仓库外的临时密钥，检查两个可选应用的四种组合、授权路径和地区回读。v12 真机记录与公开源码的离线检查分开列示。下方内核重建和镜像回读数据属于 v2.0。
+
+## v2.0 offline review · 离线审计
 
 The review covered the working tree, including untracked and ignored paths, excluding Git's internal database. All source inputs were read-only. Kernel compilation used an existing Linux toolchain container with networking disabled. No hardware, device utilities or flash operations were used. No release was published.
 
-## Results
+### Results
 
 | Check | Observed result |
 |---|---|
@@ -18,7 +29,7 @@ The review covered the working tree, including untracked and ignored paths, excl
 | Private inputs | Checked both optional paths against a read-only ext4 GSI, nested Bluetooth CAPEX, original mixer XML and a matching reference bridge. Five existing system app directories were visible in the GSI |
 | Boot round trip | Built each variant twice with the rebuilt kernel. Outputs matched byte for byte within each variant. Checked the v1 header and ID, both template DTBs, newc ownership, file modes, init and service payloads. With the APK there were 37 archive entries and 22,937,600 image bytes. Without it there were 35 entries and 22,913,024 bytes |
 
-## Reproduce the checks
+### Reproduce the checks
 
 From the project root, use Python 3.10+, a POSIX shell, cpio and LZ4. For the private scan, set `PRIVATE_PATTERNS` to a file outside the checkout with one literal per line. Do not place personal search terms in this repository.
 
@@ -52,7 +63,7 @@ Use [the build guide](BUILD.md) for the full kernel, app and private image check
 | Bluetooth JNI after patch | `421b56b1667117bc3fae3547c03c79d7aad5a0f249b1fca62e82e95d823c0bf4` |
 | Mixer at +8 dB | `eae9a0a5e271b18cb37415a84d6c8e3b8ea257371d8cced9eccdf6ea7bc585b4` |
 
-## Evidence limits · 验证边界
+### Evidence limits · 验证边界
 
 Shell tests use temporary files and simulated Android commands. They cannot prove live mounts, SELinux behavior, charge current or suspend timing. The v11 reference checked 32 vendor modules and cold boot. This review compared exported symbol versions. The public ramdisk has additional checks and optional features, so its bytes differ from historical builds. Different signing keys or toolchains can change output sizes and hashes.
 

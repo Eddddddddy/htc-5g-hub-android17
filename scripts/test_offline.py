@@ -5,16 +5,19 @@ import contextlib
 import gzip
 import hashlib
 import io
+import itertools
 from pathlib import Path
 import re
 import struct
 import subprocess
+import sys
 import tempfile
 from types import SimpleNamespace
 import unittest
 from unittest import mock
 import xml.etree.ElementTree as ET
 
+sys.dont_write_bytecode = True
 import build_boot_img as boot
 import overlays
 from overlays import patch_bt_scs, patch_mixer_xb
@@ -160,27 +163,51 @@ class Offline(unittest.TestCase):
                                "mixer": MIX, "bt": b"stub"}.items():
                 (root / name).parent.mkdir(parents=True, exist_ok=True)
                 (root / name).write_bytes(data)
-            for enabled in (False, True):
-                if enabled:
-                    (root / "system/system_ext/app").mkdir(parents=True)
+            for guard, wifi in itertools.product((False, True), repeat=2):
+                if guard or wifi:
+                    (root / "system/system_ext/app").mkdir(parents=True, exist_ok=True)
                 args = SimpleNamespace(gsi=root, bt=root / "bt", mixer=root / "mixer", gain=8,
                                        keep_dsu_ui=False, repair_empty_data=False,
-                                       battery_guard_apk=root / "test.apk" if enabled else None)
+                                       battery_guard_apk=root / "guard.apk" if guard else None,
+                                       wifi_region_apk=root / "wifi.apk" if wifi else None)
                 with mock.patch.object(patch_bt_scs, "patch", return_value=b"stub"), \
-                        mock.patch.object(overlays, "battery_guard", return_value=b"local") as check, \
+                        mock.patch.object(overlays, "companion_apk",
+                                          side_effect=lambda path, name: name.encode()) as check, \
                         contextlib.redirect_stdout(io.StringIO()) as output:
                     files = overlays.prepare(args)
-                self.assertEqual(check.called, enabled)
-                self.assertEqual("skipping system_ext/app" in output.getvalue(), not enabled)
+                self.assertEqual(check.call_count, int(guard) + int(wifi))
+                self.assertEqual("skipping system_ext/app" in output.getvalue(), not (guard or wifi))
                 self.assertIn(b"persist.vendor.wigig.enable=0", files["product_build.prop"])
                 self.assertIn(b"persist.vendor.wigig.npt.enable=0", files["product_build.prop"])
-                self.assertEqual(b"rtx_battery_guard_grant" in files["init.rc"], enabled)
+                rc = files["init.rc"].decode()
                 names = subprocess.check_output(["cpio", "-it"], stderr=subprocess.PIPE,
-                                                input=gzip.decompress(boot.newc(files))).splitlines()
-                for item in (b"bin/RtxBatteryGuard.apk", b"bin/rtx_battery_guard_grant.sh"):
-                    self.assertEqual(item in names, enabled)
-                for item in (b"bin/rtx_zram_tune.sh", b"bin/rtx_charge_limit.sh"):
-                    self.assertIn(item, names)
+                                                input=gzip.decompress(boot.newc(files))).decode().splitlines()
+                for app, enabled in (("RtxBatteryGuard", guard), ("RtxWifiRegion", wifi)):
+                    self.assertEqual("bin/" + app + ".apk" in names, enabled)
+                    if enabled:
+                        self.assertEqual(files[app + ".apk"], app.encode())
+                for service, enabled in (("rtx_battery_guard_grant", guard), ("rtx_wifi_region_grant", wifi),
+                                         ("rtx_wifi_region", wifi), ("rtx_zram_tune", True), ("rtx_charge_limit", True)):
+                    self.assertEqual("bin/" + service + ".sh" in names, enabled)
+                    line = f"service {service} /system/bin/sh /system/lib64/hwasan/{service}.sh\n"
+                    self.assertEqual(rc.count(line), int(enabled))
+                    self.assertEqual(rc.count(f"start {service}\n"), int(enabled))
+                    if enabled:
+                        self.assertEqual(files[service + ".sh"],
+                                         (overlays.OVERLAY / "scripts" / (service + ".sh")).read_bytes())
+                        self.assertIn("on property:sys.boot_completed=1",
+                                      rc.split(f"start {service}\n")[0].split("\n\n")[-1])
+                if wifi:
+                    self.assertIn("    group root system\n    disabled\n    ioprio idle 7",
+                                  rc.split("service rtx_wifi_region ")[1].split("\n\n")[0])
+                    self.assertIn("    oneshot\n    disabled",
+                                  rc.split("service rtx_wifi_region_grant ")[1].split("\n\n")[0])
+
+    def test_shared_app_limit(self):
+        args = SimpleNamespace(gsi=Path("."), battery_guard_apk="a", wifi_region_apk="b")
+        with mock.patch.object(overlays, "companion_apk", side_effect=[bytes((4 << 20) - 1), b"x"]):
+            with self.assertRaisesRegex(ValueError, "shared 4 MiB"):
+                overlays.prepare(args)
 
     def test_incompatible_app_tree(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -199,6 +226,10 @@ class Offline(unittest.TestCase):
             (apps / "RtxBatteryGuard").mkdir()
             with self.assertRaises(ValueError):
                 overlays.check_app_tree(gsi)
+            overlays.check_app_tree(gsi, {"RtxWifiRegion"})
+            (apps / "RtxWifiRegion").mkdir()
+            with self.assertRaises(ValueError):
+                overlays.check_app_tree(gsi, {"RtxWifiRegion"})
             with mock.patch("subprocess.check_output") as ls:
                 ls.return_value = "/1/040755/0/0/.//\n/2/040755/0/0/Existing//\n"
                 overlays.check_app_tree(gsi / "raw")
@@ -212,23 +243,29 @@ class Offline(unittest.TestCase):
             for size in (0, (4 << 20) + 1):
                 path.write_bytes(bytes(size))
                 with self.assertRaises(ValueError):
-                    overlays.battery_guard(path)
+                    overlays.companion_apk(path, "RtxBatteryGuard")
             path.write_bytes(b"signed fixture")
             info = ("package: name='dev.rtx.batteryguard' versionCode='1'\n"
                     "uses-permission: name='android.permission.WRITE_SECURE_SETTINGS'\n")
             with mock.patch("subprocess.run") as verify, mock.patch("subprocess.check_output") as dump:
                 dump.return_value = info
-                self.assertEqual(overlays.battery_guard(path), path.read_bytes())
+                self.assertEqual(overlays.companion_apk(path, "RtxBatteryGuard"), path.read_bytes())
                 self.assertEqual(verify.call_args.args[0][:2], ["apksigner", "verify"])
                 self.assertTrue(verify.call_args.kwargs["check"])
                 for bad in (info.replace("batteryguard", "volumetile"),
                             info + "uses-permission: name='other'\n"):
                     dump.return_value = bad
                     with self.assertRaises(ValueError):
-                        overlays.battery_guard(path)
+                        overlays.companion_apk(path, "RtxBatteryGuard")
+                dump.return_value = info.replace("batteryguard", "wifiregion")
+                self.assertEqual(overlays.companion_apk(path, "RtxWifiRegion"), path.read_bytes())
+                for bad in (info, dump.return_value + "uses-permission: name='other'\n"):
+                    dump.return_value = bad
+                    with self.assertRaises(ValueError):
+                        overlays.companion_apk(path, "RtxWifiRegion")
                 verify.side_effect = subprocess.CalledProcessError(1, "apksigner")
                 with self.assertRaises(subprocess.CalledProcessError):
-                    overlays.battery_guard(path)
+                    overlays.companion_apk(path, "RtxBatteryGuard")
 
 
 class Services(unittest.TestCase):
@@ -268,17 +305,34 @@ mount() {
 }
 """
         self.assertEqual(self.shell(stub + body), "")
-        self.write("bin/RtxBatteryGuard.apk", "fixture")
-        self.write("bin/rtx_battery_guard_grant.sh")
-        self.write("ram/placeholder")
-        apps = "newroot/system/system_ext/app/"
-        for child in ("One/base.apk", "Two Words/extra.apk", "Standalone.apk", ".hidden/file"):
-            self.write(apps + child)
-        self.assertEqual(set(self.shell(stub + body).splitlines()),
-                         {apps + n for n in ("One", "Two Words", "Standalone.apk", ".hidden")})
-        apk = self.root / apps / "RtxBatteryGuard/RtxBatteryGuard.apk"
-        self.assertEqual(apk.read_text(), "fixture\n")
-        self.assertEqual(apk.stat().st_mode & 0o777, 0o644)
+        base = self.root
+        for index, (guard, wifi) in enumerate(((True, False), (False, True), (True, True))):
+            self.root = base / str(index)
+            self.write("ram/placeholder")
+            apps = "newroot/system/system_ext/app/"
+            for child in ("One/base.apk", "Two Words/extra.apk", "Standalone.apk", ".hidden/file"):
+                self.write(apps + child)
+            scripts = {"rtx_battery_guard_grant": guard, "rtx_wifi_region": wifi, "rtx_wifi_region_grant": wifi}
+            packages = {"RtxBatteryGuard": guard, "RtxWifiRegion": wifi}
+            for name, enabled in packages.items():
+                if enabled:
+                    self.write("bin/" + name + ".apk", name)
+            for name, enabled in scripts.items():
+                if enabled:
+                    self.write("bin/" + name + ".sh", name)
+            self.assertCountEqual(self.shell(stub + body).splitlines(),
+                                  [apps + n for n in ("One", "Two Words", "Standalone.apk", ".hidden")])
+            for name, enabled in packages.items():
+                apk = self.root / apps / name / (name + ".apk")
+                self.assertEqual(apk.exists(), enabled)
+                if enabled:
+                    self.assertEqual(apk.read_text(), name + "\n")
+                    self.assertEqual(apk.stat().st_mode & 0o777, 0o644)
+            for name, enabled in scripts.items():
+                script = self.root / "ram" / (name + ".sh")
+                self.assertEqual(script.exists(), enabled)
+                if enabled:
+                    self.assertEqual(script.stat().st_mode & 0o777, 0o755)
 
     def test_grant(self):
         stub = """
@@ -299,6 +353,97 @@ setprop() { echo "$2"; }
             self.shell("location=/data/app/other/base.apk\n" + source)
         self.assertEqual((self.root / "calls").read_text().splitlines(),
                          ["grant --user 0 dev.rtx.batteryguard android.permission.WRITE_SECURE_SETTINGS"])
+
+    def test_wifi_grant(self):
+        source = """
+pm() {
+    if [ "$1" = path ]; then echo "package:$location"
+    else echo "$@" >>calls; fi
+}
+dumpsys() { [ -f calls ] && echo "$PERM: granted=true"; }
+sleep() { :; }
+setprop() { echo "$1=$2"; }
+""" + self.script("wifi_region_grant")
+        prop = "rtx.wifiregion.grant="
+        bad = self.shell("location=/data/app/other/base.apk\n" + source).splitlines()
+        self.assertEqual(bad, [prop + "path-pending"] * 12 + [prop + "path-mismatch"])
+        self.assertFalse((self.root / "calls").exists())
+        exact = "location=/system/system_ext/app/RtxWifiRegion/RtxWifiRegion.apk\n"
+        for result in ("granted", "already-granted"):
+            self.assertEqual(self.shell(exact + source).strip(), prop + result)
+        self.assertEqual((self.root / "calls").read_text().splitlines(),
+                         ["grant dev.rtx.wifiregion android.permission.WRITE_SECURE_SETTINGS"])
+
+    def wifi(self, changes="", config="CN", driver="CN", edge=2482, rc=0):
+        self.write("sys/class/net/wlan0/flags", "0x1003")
+        source = f"config={config}; driver={driver}; edge={edge}; result={rc}\n" + """
+generation=1
+tick=0
+stat() { echo "$generation"; }
+settings() { echo "$@" >>reads; echo "$config"; }
+cmd() {
+    echo "$@" >>calls
+    case "$2" in
+        force-country-code) return "$result" ;;
+        get-country-code) echo "Wifi Country Code = $driver" ;;
+    esac
+}
+iw() {
+    echo "phy#0"
+    echo "country ${radio:-$driver}:"
+    echo "    (2402 - $edge @ 40)"
+    echo "phy#1"
+    echo "    (2402 - 2494 @ 40)"
+}
+dumpsys() { echo 'SupportedChannelListIn24g[1,2,3,4,5,6,7,8,9,10,11]'; }
+setprop() { [ "$1" = rtx.wifi.region.state ] || exit 13; echo "$2"; }
+sleep() {
+    [ "$1" = 2 ] || return 0
+    tick=$((tick+1))
+    case "$tick" in
+""" + changes + """
+        *) exit 0 ;;
+    esac
+}
+""" + self.script("wifi_region")
+        return self.shell(source).splitlines()
+
+    def test_wifi_country_list(self):
+        path = overlays.ROOT / "apps/rtx-wifi-region/src/dev/rtx/wifiregion/RegionState.java"
+        java = path.read_text().split("COUNTRIES = Set.of(", 1)[1].split(".split(", 1)[0]
+        codes = re.findall(r"\b[A-Z]{2}\b", java)
+        self.assertEqual(len(set(codes)), 249)
+        self.assertEqual(self.script("wifi_region").split("COUNTRIES='")[1].split("'")[0].split(), codes)
+
+    def test_wifi_state_and_reapply(self):
+        states = self.wifi("""
+        1) : ;;
+        2) echo 0x1002 > "$WLAN_FLAGS" ;;
+        3) : ;;
+        4) echo 0x1003 > "$WLAN_FLAGS" ;;
+        5) config=JP; driver=JP; edge=2494; generation=2 ;;
+        6) config=ZZ; driver=US; edge=2472; generation=3 ;;
+""")
+        self.assertEqual(states[:2], ["pending:cfg=CN:active=UNKNOWN:ch24=UNKNOWN:err=none",
+                                      "override:cfg=CN:active=CN:ch24=1-13:err=none"])
+        self.assertEqual(states[2], "error:cfg=CN:active=UNKNOWN:ch24=UNKNOWN:err=wifi_off")
+        self.assertEqual(states[3:5], states[:2])
+        self.assertEqual(states[6], "override:cfg=JP:active=JP:ch24=1-14:err=none")
+        self.assertEqual(states[-1], "auto:cfg=AUTO:active=US:ch24=1-11:err=none")
+        self.assertEqual((self.root / "reads").read_text().splitlines(), ["get global rtx_wifi_country_code"] * 3)
+        calls = (self.root / "calls").read_text().splitlines()
+        self.assertEqual(calls.count("wifi force-country-code enabled CN"), 2)
+        self.assertIn("wifi force-country-code enabled JP", calls)
+        self.assertIn("wifi force-country-code disabled", calls)
+        self.assertEqual(calls.count("wifi start-scan"), 4)
+
+    def test_wifi_failures(self):
+        self.assertTrue(self.wifi(rc=1)[-1].endswith("err=apply_failed"))
+        self.assertTrue(self.wifi(driver="US")[-1].endswith("err=verify_timeout"))
+        mismatch = self.wifi("        1) radio=US; generation=2; config=FR ;;")
+        self.assertEqual(mismatch[-1], "error:cfg=FR:active=UNKNOWN:ch24=UNKNOWN:err=verify_timeout")
+        for cfg in ("null", "AUTO", "00", "zz"):
+            self.assertEqual(self.wifi(config=cfg)[-1], "auto:cfg=AUTO:active=CN:ch24=1-13:err=none")
 
     def test_zram(self):
         self.write("dev/block/zram0")

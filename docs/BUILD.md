@@ -99,7 +99,7 @@ The compiler targets Android API 35, ARM64 PIE, C++17. A temporary libc++ config
 
 ## Optional companion builds
 
-Use Bash, Python 3, JDK 21, Android SDK Platform 37, Build Tools 37.0.0, OpenSSL and zip. Set `ANDROID_HOME` and `JAVA_HOME` to local installations. These commands need no network or device. The first build creates separate private keys in `$HOME/.android/rtx-volume-tile` and `$HOME/.android/rtx-battery-guard`. Override these with `RTX_KEY_DIR` and `RTX_BATTERY_KEY_DIR`. Keep both the store and password outside the checkout and reuse the same identity for upgrades.
+Use Bash, Python 3, JDK 21, Android SDK Platform 37, Build Tools 37.0.0, OpenSSL and zip. Set `ANDROID_HOME` and `JAVA_HOME` to local installations. These commands need no network or device. The first build creates separate private keys in `$HOME/.android/rtx-volume-tile`, `$HOME/.android/rtx-battery-guard` and `$HOME/.android/rtx-wifi-region`. Override these with `RTX_KEY_DIR`, `RTX_BATTERY_KEY_DIR` and `RTX_WIFI_KEY_DIR` respectively. Keep both the store and password outside the checkout and reuse the same identity for upgrades.
 
 ```sh
 export PATH="$JAVA_HOME/bin:$ANDROID_HOME/build-tools/37.0.0:$PATH"
@@ -107,9 +107,10 @@ export RTX_APP_OUT="$OUT/apps"
 apps/rtx-volume-tile/build.sh
 apps/rtx-battery-guard/build.sh
 apps/rtx-battery-guard/verify.sh
+(cd apps/rtx-wifi-region && ./build.sh && ./verify.sh)
 ```
 
-The volume build runs the icon tests. Both builds check alignment and signing. Battery Guard verification also tests the charge state parser, translations, Settings metadata and DEX. Volume Tile is installed separately. Never pass it to the boot builder.
+The volume build runs the icon tests. All three builds check alignment and signing. Battery Guard verification also tests the charge state parser, translations, Settings metadata and DEX. RtxWifiRegion verification checks both Network & internet entries, the Wi-Fi daemon contract, six connectivity settings, custom URL validation and the local signing certificate. Volume Tile is installed separately. Never pass it to the boot builder.
 
 ## 4. Prepare BusyBox and check the overlays
 
@@ -136,17 +137,21 @@ python3 -B scripts/build_boot_img.py --check-overlays \
   --gsi "$INPUT/system.img" --vendor "$INPUT/vendor.img"
 ```
 
-By default the builder prints a skip notice, keeps the original app directory and omits the grant service. The zRAM, charge and WiGig policies remain active. To include **Settings → Battery → Battery Charge Protection**, add the same option to the check and the final packaging command.
+The two APK options are independent. With neither, the original app directory stays in place. Both grants and the region daemon are omitted. The zRAM, charging and WiGig policies still run. Keep only the flags you need, using the same flags for the check and final packaging.
+
+- `--battery-guard-apk` adds **Settings → Battery → Battery Charge Protection**.
+- `--wifi-region-apk` adds **Settings → Network & internet → Wi-Fi Region Code** and **Network Connectivity Check**, plus the v12 daemon and permission grant.
 
 ```sh
 python3 -B scripts/build_boot_img.py --check-overlays \
   --gsi "$INPUT/system.img" --vendor "$INPUT/vendor.img" \
-  --battery-guard-apk "$RTX_APP_OUT/RtxBatteryGuard.apk"
+  --battery-guard-apk "$RTX_APP_OUT/RtxBatteryGuard.apk" \
+  --wifi-region-apk "$RTX_APP_OUT/RtxWifiRegion.apk"
 ```
 
-Use only your own trusted build. The builder runs `apksigner verify` and checks the package and permission with `aapt2`. A valid signature alone does not establish authorship. The APK must fit in 4 MiB. Check that the GSI has an ordinary `system/system_ext/app/` directory without symlink entries or a conflicting `RtxBatteryGuard` child.
+Use only trusted builds from outside the checkout. The builder verifies the supplied bytes with `apksigner` and checks the expected package and sole permission with `aapt2`. A valid signature alone does not establish authorship. The selected APKs must fit together in a 4 MiB tmpfs, rounded up separately to 4 KiB pages. The original `system/system_ext/app/` must be a real directory without symlinks or conflicting selected app names. Each original child is rebound once. The Wi-Fi APK appears at `/system/system_ext/app/RtxWifiRegion/RtxWifiRegion.apk`.
 
-**中文构建说明**　先准备本地工具链和私有输入，再按序应用 0001–0010。应用构建与签名均在仓库外进行。若需要“设置 → 电池”入口，检查和封装两步都要传入同一个自编译的电池应用，并将 Build Tools 加入 PATH。省略参数会跳过应用挂载与授权，保留默认充电策略。音量磁贴单独安装。
+**中文构建说明**　两个 APK 参数可以单独传入，也可同时传入。检查和封装请使用相同选项。省略网络应用会同时省略地区守护及对应授权服务。两个参数都省略时不覆盖应用目录，默认充电策略仍然有效。音量磁贴单独安装。
 
 This reads `system/etc/init/hw/init.rc`, both property files and the framework manifest. The builder inserts actions at checked anchors, adds the two factory declarations and modifies the properties in memory. It reads `system/apex/com.android.bt.capex` → `original_apex` → `apex_payload.img` → `lib64/libbluetooth_jni.so`. A private temporary directory holds the inner ext4 payload only while it is read. The mixer comes from `etc/mixer_paths_tavil_xb.xml` inside the vendor input.
 
@@ -154,9 +159,13 @@ For extracted inputs, `--gsi` accepts the parent of `system/`. Replace `--vendor
 
 ## 5. Assemble and verify
 
+This example includes both apps. Omit either or both APK lines to match your overlay check.
+
 ```sh
 python3 -B scripts/build_boot_img.py \
   --gsi "$INPUT/system.img" --vendor "$INPUT/vendor.img" \
+  --battery-guard-apk "$RTX_APP_OUT/RtxBatteryGuard.apk" \
+  --wifi-region-apk "$RTX_APP_OUT/RtxWifiRegion.apk" \
   --boot-template "$INPUT/boot-template.img" --kernel "$OUT/kernel/Image" \
   --busybox "$INPUT/busybox" --bridge "$BRIDGE_OUT/rtx_audio_hal_5_bridge" \
   --gain 8 --output "$OUT/boot_a.img"
